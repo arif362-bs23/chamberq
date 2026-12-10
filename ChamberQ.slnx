@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ChamberQ.Api/ChamberQ.Api.csproj" />
+    <Project Path="src/ChamberQ.Application/ChamberQ.Application.csproj" />
+    <Project Path="src/ChamberQ.Domain/ChamberQ.Domain.csproj" />
+    <Project Path="src/ChamberQ.Infrastructure/ChamberQ.Infrastructure.csproj" />
+    <Project Path="src/ChamberQ.Worker/ChamberQ.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ChamberQ.Architecture.Tests/ChamberQ.Architecture.Tests.csproj" />
+    <Project Path="tests/ChamberQ.Domain.Tests/ChamberQ.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

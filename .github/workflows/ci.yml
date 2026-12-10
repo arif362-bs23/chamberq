@@ -1,0 +1,58 @@
+# Every push and pull request: build, test and dependency-audit both halves of ChamberQ.
+# A failing step blocks the merge (architecture §15, "Quality gates").
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore
+      - name: Build (warnings are errors)
+        run: dotnet build --no-restore --configuration Release
+      - name: Test (domain, application, security rules, architecture)
+        run: dotnet test --no-build --configuration Release
+      - name: Fail on vulnerable NuGet packages
+        run: |
+          dotnet list package --vulnerable --include-transitive | tee vulnerable.txt
+          ! grep -q "has the following vulnerable packages" vulnerable.txt
+      - name: Database migrations are up to date with the model
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes -p src/ChamberQ.Infrastructure -s src/ChamberQ.Infrastructure
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/ChamberQ.Web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/ChamberQ.Web/package-lock.json
+      - run: npm ci
+      - name: Production build (bundle budgets enforced)
+        run: npx ng build
+      - name: Fail on high or critical npm advisories
+        run: npm audit --audit-level=high --omit=dev

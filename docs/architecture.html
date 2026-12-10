@@ -1,0 +1,1292 @@
+<title>ChamberQ System Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: technical design doc. Sticky table of contents on the left at desktop width, one reading column (about 72ch), wide tables and diagrams scroll inside their own boxes. Clinical teal accent, neutrals tinted toward it. */
+:root {
+  --bg: #f6f8f8;
+  --surface: #ffffff;
+  --ink: #142222;
+  --muted: #4f6262;
+  --line: #d6e0df;
+  --accent: #0b6b68;
+  --accent-soft: #e0f0ee;
+  --warn: #9a5b00;
+  --warn-soft: #fdf1dc;
+  --code-bg: #eef3f2;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --s-1: 0.8125rem; --s0: 0.9375rem; --s1: 1.0625rem; --s2: 1.375rem; --s3: 1.875rem; --s4: 2.5rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0e1615; --surface: #142020; --ink: #e2ecea; --muted: #9db1ae; --line: #2a3a39;
+    --accent: #5cc8c0; --accent-soft: #173230; --warn: #f0b45a; --warn-soft: #33270f; --code-bg: #101b1a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1615; --surface: #142020; --ink: #e2ecea; --muted: #9db1ae; --line: #2a3a39;
+  --accent: #5cc8c0; --accent-soft: #173230; --warn: #f0b45a; --warn-soft: #33270f; --code-bg: #101b1a;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: var(--s0); line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.shell { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 48px; padding-block: 40px 80px; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: var(--s-1); max-height: calc(100vh - 48px); overflow-y: auto; }
+nav.toc p { font-family: var(--f-display); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; font-size: 0.75rem; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: toc -1; }
+nav.toc li { counter-increment: toc; }
+nav.toc a { color: var(--muted); text-decoration: none; display: block; padding: 2px 0 2px 10px; border-left: 2px solid var(--line); }
+nav.toc a::before { content: counter(toc) ". "; font-variant-numeric: tabular-nums; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); border-left-color: var(--accent); outline: none; }
+main { min-width: 0; }
+header.doc { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 8px; }
+.eyebrow { font-family: var(--f-mono); font-size: var(--s-1); color: var(--accent); letter-spacing: 0.04em; margin: 0 0 8px; }
+h1 { font-family: var(--f-display); font-size: var(--s4); line-height: 1.1; margin: 0 0 12px; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-family: var(--f-display); font-size: var(--s3); line-height: 1.2; margin: 56px 0 12px; text-wrap: balance; scroll-margin-top: 24px; }
+h3 { font-family: var(--f-display); font-size: var(--s2); margin: 32px 0 8px; text-wrap: balance; scroll-margin-top: 24px; }
+h4 { font-family: var(--f-display); font-size: var(--s1); margin: 24px 0 6px; }
+p, li { max-width: 74ch; }
+.lede { font-size: var(--s1); color: var(--muted); margin: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; font-size: var(--s-1); color: var(--muted); }
+.meta b { color: var(--ink); font-weight: 600; }
+a { color: var(--accent); }
+code { font-family: var(--f-mono); font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; }
+pre.code { font-family: var(--f-mono); font-size: var(--s-1); line-height: 1.55; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; overflow-x: auto; margin: 12px 0 20px; }
+pre.code code { background: none; padding: 0; font-size: inherit; }
+.c { color: var(--muted); }
+.scroll { overflow-x: auto; margin: 12px 0 20px; }
+table { border-collapse: collapse; width: 100%; font-size: var(--s-1); background: var(--surface); }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--f-display); font-weight: 600; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--bg); }
+td.num, th.num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+td.id { font-family: var(--f-mono); white-space: nowrap; color: var(--accent); }
+tr.win td { background: var(--accent-soft); }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px; overflow-x: auto; margin: 12px 0 8px; }
+.diagram pre.mermaid { margin: 0; background: none; }
+.caption { font-size: var(--s-1); color: var(--muted); margin: 0 0 20px; }
+.callout { border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 4px; margin: 16px 0; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.callout p { margin: 0; }
+.callout p + p { margin-top: 6px; }
+.summary { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 20px 24px; margin: 24px 0 8px; }
+.summary h2 { margin-top: 0; font-size: var(--s2); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 16px 0; }
+.fact { border-top: 2px solid var(--accent); padding-top: 8px; }
+.fact b { display: block; font-family: var(--f-display); font-size: var(--s2); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.fact span { font-size: var(--s-1); color: var(--muted); }
+.flow { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 8px; counter-reset: step; }
+.flow li { counter-increment: step; display: grid; grid-template-columns: 32px 1fr; gap: 12px; align-items: baseline; max-width: none; }
+.flow li::before { content: counter(step); font-family: var(--f-mono); font-size: var(--s-1); color: var(--accent); border: 1px solid var(--accent); border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; }
+.mock-row { display: flex; flex-wrap: wrap; gap: 20px; margin: 16px 0 8px; }
+.phone { width: 260px; max-width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 16px; display: grid; gap: 10px; }
+.phone .tag { font-family: var(--f-mono); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.phone .who { font-weight: 600; font-size: var(--s-1); }
+.phone .where { color: var(--muted); font-size: 0.75rem; margin-top: -8px; }
+.phone .big { font-family: var(--f-display); font-size: 2.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.phone .big small { font-size: var(--s-1); color: var(--muted); font-family: var(--f-body); margin-left: 6px; }
+.phone .eta { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; }
+.phone .eta b { font-family: var(--f-display); font-size: var(--s2); display: block; font-variant-numeric: tabular-nums; }
+.phone .eta span { font-size: 0.75rem; color: var(--muted); }
+.phone .live { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.phone.called .eta { background: var(--accent); color: var(--bg); }
+.phone.called .eta span { color: var(--bg); opacity: 0.85; }
+.phone .btn { font-family: var(--f-display); font-weight: 600; text-align: center; padding: 10px; border-radius: 10px; border: 1px solid var(--line); }
+.phone .btn.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.tree { white-space: pre; }
+ul.tight { padding-left: 20px; }
+ul.tight li { margin: 3px 0; }
+.pill { display: inline-block; font-family: var(--f-mono); font-size: 0.6875rem; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pill.hi { border-color: var(--warn); color: var(--warn); }
+.pill.ok { border-color: var(--accent); color: var(--accent); }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 16px 0; }
+.option { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; }
+.option.chosen { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.option h4 { margin: 0; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.option p { margin: 0; font-size: var(--s-1); }
+.option ul { margin: 0; padding-left: 18px; font-size: var(--s-1); }
+.option .lbl { font-family: var(--f-display); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line); font-size: var(--s-1); color: var(--muted); }
+footer ul { padding-left: 18px; }
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-block: 24px 56px; }
+  nav.toc { position: static; max-height: none; }
+  nav.toc ol { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  h1 { font-size: var(--s3); }
+  h2 { font-size: var(--s2); margin-top: 44px; }
+}
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+
+<div class="shell">
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#summary">Executive summary</a></li>
+    <li><a href="#scope">Problem and requirements</a></li>
+    <li><a href="#quality">Quality attributes and SLOs</a></li>
+    <li><a href="#views">Architecture views (C4)</a></li>
+    <li><a href="#adr">Architecture decisions</a></li>
+    <li><a href="#frontend">Front-end choice</a></li>
+    <li><a href="#code">Code architecture</a></li>
+    <li><a href="#realtime">Real-time and notifications</a></li>
+    <li><a href="#eta">Waiting-time estimation</a></li>
+    <li><a href="#states">State machines</a></li>
+    <li><a href="#db">Data architecture</a></li>
+    <li><a href="#api">API and hub contract</a></li>
+    <li><a href="#security">Security and privacy</a></li>
+    <li><a href="#resilience">Resilience and recovery</a></li>
+    <li><a href="#deploy">Deployment and operations</a></li>
+    <li><a href="#testing">Testing and quality gates</a></li>
+    <li><a href="#evolution">Evolution roadmap</a></li>
+    <li><a href="#risks">Risk register</a></li>
+    <li><a href="#delivery">Delivery plan</a></li>
+    <li><a href="#decisions">Open decisions</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="doc">
+  <p class="eyebrow">SOLUTION ARCHITECTURE · v0.2 FOR REVIEW · 1 DEC 2026</p>
+  <h1>ChamberQ: live patient queue for doctors' chambers</h1>
+  <p class="lede">The architecture for a multi-tenant PWA. A doctor calls patients in turn from a chamber, each waiting patient's phone shows a live expected call time, and every patient gets a thank-you when their consultation ends.</p>
+  <div class="meta">
+    <span>Backend <b>ASP.NET Core, .NET 10 LTS</b></span>
+    <span>Client <b>Angular PWA</b></span>
+    <span>Data <b>PostgreSQL 18, Valkey</b></span>
+    <span>Style <b>Modular monolith, Clean Architecture</b></span>
+    <span>"ChamberQ" is a working name</span>
+  </div>
+</header>
+
+<!-- 0 -->
+<section class="summary" id="summary" aria-labelledby="summary-h">
+  <h2 id="summary-h">0. Executive summary</h2>
+  <p><b>The problem.</b> Patients wait at chambers for hours without knowing when they will be called. ChamberQ gives every waiting patient a live, honest expected time and calls them by phone notification when it's their turn.</p>
+  <div class="facts">
+    <div class="fact"><b>&lt; 2 s</b><span>doctor's tap to every open patient screen (p95)</span></div>
+    <div class="fact"><b>99.5%</b><span>availability in chamber hours</span></div>
+    <div class="fact"><b>20k</b><span>live connections at launch, with a measured path to 200k</span></div>
+    <div class="fact"><b>RPO 5 min · RTO 1 h</b><span>recovery targets</span></div>
+  </div>
+  <p><b>Key decisions</b> (each recorded as an ADR in §4):</p>
+  <ul class="tight">
+    <li><b>Modular monolith plus a separate Worker.</b> At about 2 events per second, microservices and a message broker would add cost and failure modes without adding capacity. The module boundaries are enforced in CI, so modules can be split out later.</li>
+    <li><b>Transactional outbox.</b> A patient can never be marked "called" without the notification following, even if a process crashes.</li>
+    <li><b>SignalR for live screens, Web Push for the important moments, SMS escalation for "you are called".</b> Each channel does the job it is reliable at.</li>
+    <li><b>Multi-tenant from day one.</b> Hospital groups and chamber networks are isolated in shared tables (tenant column, EF Core filters, PostgreSQL row-level security), and a large tenant can move to its own database.</li>
+    <li><b>Angular PWA.</b> Chosen against React, Blazor WebAssembly and native apps on a weighted matrix. PWA push maturity and low-end Android performance decided it (§5).</li>
+    <li><b>Privacy by design.</b> No clinical data is stored. Phone numbers and names are encrypted at application level. Other patients only ever see serial numbers.</li>
+  </ul>
+  <p><b>Top risks:</b> push delivery on iPhones, doctors forgetting to record the end of a consultation, SMS cost abuse, and chamber connectivity. Each has a designed mitigation (§17).</p>
+  <p><b>Delivery:</b> about 16 weeks to a pilot with one chamber, with a team of 6.5 FTE (§18).</p>
+</section>
+
+<!-- 1 -->
+<h2 id="scope">1. Problem and requirements</h2>
+<h3>The core flow</h3>
+<ol class="flow">
+  <li><span>Patients take a serial for a doctor's session, either in the app or through the chamber assistant (walk-in or phone).</span></li>
+  <li><span>The doctor starts the session. Every waiting patient sees an expected call time and how many patients are ahead of them.</span></li>
+  <li><span>The doctor taps <b>Call next</b>. One tap ends the current consultation and calls the next patient, who gets a high-priority notification.</span></li>
+  <li><span>When a consultation ends, the system learns from how long it actually took and recalculates every waiting patient's time. All their screens update within 2 seconds.</span></li>
+  <li><span>The patient whose consultation ended gets a thank-you notification.</span></li>
+  <li><span>The doctor closes the session. Anyone not seen is marked as a no-show, and the doctor's learned pace is saved for the next session.</span></li>
+</ol>
+
+<div class="mock-row" aria-label="Example patient screens">
+  <div class="phone">
+    <div class="tag">Example · waiting</div>
+    <div class="who">Dr. N. Ahmed · Medicine</div>
+    <div class="where">Green Road Chamber · Evening session</div>
+    <div class="big">14<small>your serial</small></div>
+    <div class="eta"><b>around 7:40 PM</b><span>5 patients ahead · now seeing serial 9</span></div>
+    <div class="live">Updated 7:02 PM · live</div>
+  </div>
+  <div class="phone called">
+    <div class="tag">Example · called</div>
+    <div class="who">Dr. N. Ahmed · Medicine</div>
+    <div class="where">Green Road Chamber · Evening session</div>
+    <div class="big">14<small>your serial</small></div>
+    <div class="eta"><b>Please come in now</b><span>The doctor is calling you</span></div>
+    <div class="btn primary">I'm on my way</div>
+  </div>
+</div>
+<p class="caption">Example screens with sample data. Other patients only ever see serial numbers, never names.</p>
+
+<h3>Functional requirements</h3>
+<div class="scroll"><table>
+  <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th></tr></thead>
+  <tbody>
+    <tr><td class="id">FR-1</td><td>A patient signs in with a phone number and one-time code and manages profiles for themselves and family members</td><td><span class="pill ok">must</span></td></tr>
+    <tr><td class="id">FR-2</td><td>A patient takes a serial for a published session; an assistant adds walk-in and phone patients</td><td><span class="pill ok">must</span></td></tr>
+    <tr><td class="id">FR-3</td><td>The doctor or assistant starts, pauses, resumes and closes a session</td><td><span class="pill ok">must</span></td></tr>
+    <tr><td class="id">FR-4</td><td>The doctor calls the next patient; the called patient is notified in the app and by push, with SMS escalation</td><td><span class="pill ok">must</span></td></tr>
+    <tr><td class="id">FR-5</td><td>Every waiting patient sees an expected call time and the number of patients ahead, updated live after each consultation</td><td><span class="pill ok">must</span></td></tr>
+    <tr><td class="id">FR-6</td><td>Each patient receives a thank-you notification when their consultation ends</td><td><span class="pill ok">must</span></td></tr>
+    <tr><td class="id">FR-7</td><td>The assistant can skip, recall, check in and reprioritise patients (for emergencies); every change is audited</td><td><span class="pill ok">must</span></td></tr>
+    <tr><td class="id">FR-8</td><td>An organisation admin manages chambers, doctors, weekly schedules and staff</td><td><span class="pill ok">must</span></td></tr>
+    <tr><td class="id">FR-9</td><td>Reports: patients seen, waiting times, no-show rate, accuracy of the time estimates</td><td><span class="pill">should</span></td></tr>
+    <tr><td class="id">FR-10</td><td>A waiting-room TV display showing the serial being called</td><td><span class="pill">could</span></td></tr>
+  </tbody>
+</table></div>
+
+<h3>Users</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Role</th><th>Scope</th><th>Sign-in</th></tr></thead>
+  <tbody>
+    <tr><td>Patient (account holder)</td><td>Their own and their family's serials, across every organisation</td><td>Phone + one-time code</td></tr>
+    <tr><td>Doctor</td><td>Their own sessions at the chambers they're linked to</td><td>Password + TOTP, or organisation SSO</td></tr>
+    <tr><td>Chamber assistant</td><td>Sessions of the doctors they assist, at their chamber</td><td>Password + TOTP, or organisation SSO</td></tr>
+    <tr><td>Organisation admin</td><td>One tenant: chambers, doctors, schedules, staff, reports</td><td>Password + TOTP, or organisation SSO</td></tr>
+    <tr><td>Platform operator</td><td>Tenant onboarding and support. Cannot see any patient data.</td><td>SSO + hardware key</td></tr>
+  </tbody>
+</table></div>
+<p><b>Out of scope for v1:</b> clinical records, prescriptions, billing and paid serials, insurance, native app-store apps.</p>
+
+<!-- 2 -->
+<h2 id="quality">2. Quality attributes and SLOs</h2>
+<p>These scenarios are testable statements. Every architecture choice later in the document traces back to one of them.</p>
+<div class="scroll"><table>
+  <thead><tr><th>ID</th><th>Attribute</th><th>Scenario</th><th>Measure</th></tr></thead>
+  <tbody>
+    <tr><td class="id">QA-1</td><td>Performance</td><td>The doctor taps Call next during a session with 60 waiting patients</td><td>Every connected patient screen updates within 2 s (p95)</td></tr>
+    <tr><td class="id">QA-2</td><td>Reliability</td><td>The Worker crashes immediately after a patient is called</td><td>Notification still delivered after restart; no duplicates</td></tr>
+    <tr><td class="id">QA-3</td><td>Consistency</td><td>The doctor and the assistant both tap Call next within 100 ms</td><td>Exactly one patient called. The second request gets 409 with the current state.</td></tr>
+    <tr><td class="id">QA-4</td><td>Scalability</td><td>Serial booking opens for a popular doctor and 500 patients try in one minute</td><td>No overbooking, no duplicate serials, p95 booking latency under 800 ms</td></tr>
+    <tr><td class="id">QA-5</td><td>Availability</td><td>One API replica or the database primary fails during chamber hours</td><td>Service restored within 60 s; clients reconnect automatically</td></tr>
+    <tr><td class="id">QA-6</td><td>Security</td><td>A patient changes an ID in a URL to read someone else's serial</td><td>404 response, attempt logged, no data returned</td></tr>
+    <tr><td class="id">QA-7</td><td>Privacy</td><td>A patient listens to all messages for their session</td><td>No names, phone numbers or other identifying data of other patients</td></tr>
+    <tr><td class="id">QA-8</td><td>Accuracy</td><td>A normal session with 30 or more patients</td><td>80% of patients called within ±15 min of the time shown 30 min earlier</td></tr>
+    <tr><td class="id">QA-9</td><td>Modifiability</td><td>Adding WhatsApp as a notification channel</td><td>One new adapter class; no change to Domain or to existing handlers</td></tr>
+    <tr><td class="id">QA-10</td><td>Usability</td><td>A first-time patient on a mid-range Android phone over 3G</td><td>Usable in under 3 s; app shell under 300 KB gzipped</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Service level objectives</h3>
+<div class="scroll"><table>
+  <thead><tr><th>SLI</th><th>SLO (rolling 30 days)</th><th>Error budget</th></tr></thead>
+  <tbody>
+    <tr><td>Successful API requests during chamber hours (non-4xx)</td><td class="num">99.5%</td><td>≈ 1 h 50 min a month at 12 chamber hours a day</td></tr>
+    <tr><td>Queue updates reaching connected clients within 2 s</td><td class="num">99%</td><td>1% of updates may be slower</td></tr>
+    <tr><td>"Called" notifications accepted by the push service or SMS gateway within 5 s</td><td class="num">99%</td><td>Escalation to SMS covers the rest</td></tr>
+    <tr><td>Outbox lag (time to process an event)</td><td class="num">p99 &lt; 3 s</td><td>Alert at 10 s</td></tr>
+  </tbody>
+</table></div>
+<p>When an error budget runs out, feature releases stop until reliability work brings it back. The team agrees this policy upfront.</p>
+
+<h3>Capacity estimate</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Input (launch target)</th><th class="num">Value</th><th>Derived load</th><th class="num">Value</th></tr></thead>
+  <tbody>
+    <tr><td>Sessions running at once in the evening peak</td><td class="num">200</td><td>Queue events (call, end, book) across the platform</td><td class="num">≈ 2 / s</td></tr>
+    <tr><td>Waiting patients per session</td><td class="num">40</td><td>Fan-out messages to clients (events × group size)</td><td class="num">≈ 80 / s</td></tr>
+    <tr><td>Devices per patient (family members watching)</td><td class="num">2.5</td><td>Expected-time refresh ticks (every 60 s per active session)</td><td class="num">≈ 3.3 / s</td></tr>
+    <tr><td>Average consultation</td><td class="num">8 min</td><td>Connected clients</td><td class="num">≈ 20,000</td></tr>
+    <tr><td>Notifications per patient visit</td><td class="num">≈ 5</td><td>Push sends in the peak hour</td><td class="num">≈ 3 / s</td></tr>
+    <tr><td>Serials per day</td><td class="num">≈ 8,000</td><td>Queue events stored per year</td><td class="num">≈ 25 M rows</td></tr>
+  </tbody>
+</table></div>
+<p><b>Conclusion:</b> the load is small. One 4-vCPU PostgreSQL instance and two API replicas handle 10 times this. The real scaling limit is concurrent WebSocket connections, and §16 plans for it. These numbers are also the evidence for not using microservices or Kafka (ADR-001, ADR-005).</p>
+
+<!-- 3 -->
+<h2 id="views">3. Architecture views (C4 model)</h2>
+<h3>Level 1: System context</h3>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  PT(["Patient and family"])
+  DR(["Doctor"])
+  AS(["Chamber assistant"])
+  OA(["Organisation admin"])
+  PO(["Platform operator"])
+  CQ["ChamberQ platform"]
+  WPS["Browser push services: Google, Apple, Mozilla, Microsoft"]
+  SMS["SMS gateways, primary and secondary"]
+  IDP["Organisation identity provider (OIDC): Entra ID, Keycloak, Google"]
+  HIS["Hospital information systems via FHIR R4 (roadmap)"]
+  OBS["Observability and SIEM"]
+  PT -->|"takes serials, watches queue"| CQ
+  DR -->|"runs sessions"| CQ
+  AS -->|"manages queue"| CQ
+  OA -->|"configures tenant"| CQ
+  PO -->|"onboards tenants"| CQ
+  CQ -->|"Web Push"| WPS
+  WPS -.->|"notifications"| PT
+  CQ -->|"SMS escalation"| SMS
+  CQ -->|"staff SSO"| IDP
+  CQ -.->|"appointments, encounters"| HIS
+  CQ -->|"telemetry, audit"| OBS
+</pre></div>
+
+<h3>Level 2: Containers</h3>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  subgraph Clients["Installable PWA: one Angular app with role-based areas"]
+    P["Patient app"]
+    D["Doctor and assistant console"]
+    AD["Organisation admin"]
+  end
+  subgraph Edge["Edge"]
+    NX["Nginx or managed ingress: TLS 1.3, WAF rules, static PWA, security headers"]
+  end
+  subgraph AppTier["Application tier (.NET 10)"]
+    API["ChamberQ.Api: REST, SignalR QueueHub, auth, rate limits, idempotency"]
+    WK["ChamberQ.Worker: outbox dispatcher, expected-time ticker, schedulers"]
+  end
+  subgraph DataTier["Data tier"]
+    PG[("PostgreSQL 18: HA primary and standby")]
+    VK[("Valkey: SignalR backplane, rate limits, cache")]
+  end
+  subgraph External["External"]
+    WPS["Push services"]
+    SMS["SMS gateways"]
+  end
+  P -->|"HTTPS, WebSocket"| NX
+  D -->|"HTTPS, WebSocket"| NX
+  AD -->|HTTPS| NX
+  NX --> API
+  API -->|"one transaction: state and outbox"| PG
+  API --- VK
+  PG -.->|"LISTEN/NOTIFY wake-up"| WK
+  WK -->|"claim outbox rows"| PG
+  WK -->|"publish via backplane"| VK
+  WK -->|"VAPID-signed Web Push"| WPS
+  WK -->|"escalation only"| SMS
+</pre></div>
+<p class="caption">Solid lines are synchronous calls. Dotted lines are asynchronous signals. Both .NET processes are built from one solution and share the Domain, Application and Infrastructure libraries.</p>
+
+<h3>Level 3: Components inside the API and Worker</h3>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  subgraph Host["Hosts: ChamberQ.Api and ChamberQ.Worker"]
+    MW["HTTP pipeline: exception handler, tenant resolver, authentication, rate limiter, antiforgery, idempotency"]
+    EP["Feature endpoints (minimal APIs)"]
+    HUB["QueueHub (SignalR)"]
+    JOBS["OutboxDispatcher, EtaTicker, SessionGenerator, CloseOfDay"]
+  end
+  subgraph App["Application layer"]
+    H["Command and query handlers"]
+    V["Validators"]
+    ETA["QueueEtaCalculator"]
+    NP["NotificationPolicy"]
+    PORTS["Ports: IAppDbContext, IRealtimePublisher, IPushSender, ISmsSender, ITenantContext, IFieldEncryptor"]
+  end
+  subgraph Dom["Domain layer"]
+    AGG["ConsultationSession aggregate"]
+    PACE["PacePolicy"]
+    EVT["Domain events"]
+  end
+  subgraph Infra["Infrastructure adapters"]
+    EF["EF Core context, interceptors, RLS session setup"]
+    OB["Outbox writer"]
+    RT["SignalR publisher"]
+    WPA["Web Push adapter"]
+    SMA["SMS adapters with failover"]
+    ENC["Envelope encryption via KMS"]
+  end
+  MW --> EP
+  EP --> H
+  HUB --> H
+  JOBS --> H
+  H --> V
+  H --> AGG
+  H --> ETA
+  H --> NP
+  AGG --> PACE
+  AGG --> EVT
+  H --> PORTS
+  EF -. implements .-> PORTS
+  OB -. implements .-> PORTS
+  RT -. implements .-> PORTS
+  WPA -. implements .-> PORTS
+  SMA -. implements .-> PORTS
+  ENC -. implements .-> PORTS
+</pre></div>
+<p class="caption">Dependencies point inward. Architecture tests in CI fail the build if Domain references anything, or if Application references Infrastructure.</p>
+
+<!-- 4 -->
+<h2 id="adr">4. Architecture decisions</h2>
+<p>Each decision is recorded as an Architecture Decision Record (ADR) in <code>docs/adr/</code> in the repository, using the Nygard format: context, decision, consequences. Every ADR also names the condition that would make the team revisit it. A decision without that condition is a guess.</p>
+<div class="scroll"><table>
+  <thead><tr><th>ADR</th><th>Decision</th><th>Rejected alternatives</th><th>Trade-off accepted</th><th>Revisit when</th></tr></thead>
+  <tbody>
+    <tr><td class="id">001</td><td>Modular monolith with a separate Worker process</td><td>Microservices; a single process</td><td>Shared deployment cadence across modules</td><td>Teams exceed about 3 squads, or one module needs its own scaling or release cycle</td></tr>
+    <tr><td class="id">002</td><td>.NET 10 LTS, minimal APIs, Clean Architecture with vertical slices</td><td>Controllers with an n-tier layout</td><td>Engineers must learn the slice conventions</td><td>Before .NET 10 support ends (November 2028): upgrade to the next LTS</td></tr>
+    <tr><td class="id">003</td><td>Angular PWA (see §5)</td><td>React SPA, Blazor WebAssembly, Blazor Server, native apps</td><td>Steeper learning curve than React; the service worker must be extended for push acknowledgements</td><td>iPhone push opt-in stays below 40%: add a Capacitor native shell</td></tr>
+    <tr><td class="id">004</td><td>PostgreSQL 18</td><td>SQL Server, MySQL, a document database</td><td>The team needs PostgreSQL operations skills</td><td>Client mandates SQL Server: EF Core keeps porting cost moderate (READPAST, filtered indexes, polling instead of NOTIFY)</td></tr>
+    <tr><td class="id">005</td><td>Transactional outbox table as the internal event queue</td><td>RabbitMQ, Kafka, Azure Service Bus; publishing directly after commit</td><td>Database polling and NOTIFY; throughput limited to roughly a few thousand messages a second</td><td>Sustained load above 500 messages a second, or other systems need to consume events: add a broker relay</td></tr>
+    <tr><td class="id">006</td><td>SignalR with a Valkey backplane</td><td>Server-Sent Events, client polling, Azure SignalR Service from day one</td><td>Sticky sessions (or WebSocket-only) at the ingress; we run the backplane ourselves</td><td>More than 50k connections: move to Azure SignalR Service or dedicated hub nodes</td></tr>
+    <tr><td class="id">007</td><td>Standard Web Push (VAPID) with SMS escalation for "called"</td><td>Firebase Cloud Messaging SDK, SMS only</td><td>No delivery receipt from push services, so the design adds its own acknowledgement</td><td>A native shell is added: add an FCM/APNs channel adapter</td></tr>
+    <tr><td class="id">008</td><td>Same-origin cookie authentication (backend-for-frontend pattern); no tokens in the browser</td><td>JWT in localStorage; JWT in memory with refresh tokens</td><td>The API and PWA must be served from one origin</td><td>Third-party clients need the API: issue OAuth tokens through a separate API gateway</td></tr>
+    <tr><td class="id">009</td><td>ASP.NET Core Identity with phone OTP for patients; per-tenant OIDC federation for staff</td><td>A hosted identity provider for everyone</td><td>We own the patient credential flow and its security</td><td>Patient accounts pass 1M, or social login is needed: evaluate Entra External ID or Keycloak</td></tr>
+    <tr><td class="id">010</td><td>Multi-tenancy in a shared database: tenant column, EF global filters, PostgreSQL RLS as a second line of defence</td><td>Database per tenant; schema per tenant</td><td>A noisy tenant can affect others; mitigated by per-tenant rate limits</td><td>A tenant needs contractual isolation or data residency: route it to a dedicated database (tenant resolver already abstracted)</td></tr>
+    <tr><td class="id">011</td><td>Server-authoritative expected time using an EWMA pace, recalculated on events plus a 60 s ticker</td><td>Client-side calculation; ML prediction</td><td>Simple model, less accurate on unusual days</td><td>QA-8 accuracy is missed for 2 consecutive months: evaluate a model per doctor and weekday</td></tr>
+    <tr><td class="id">012</td><td>Pessimistic row lock per session for queue commands, plus intent checks and idempotency keys</td><td>Optimistic concurrency on the session row</td><td>Commands on one session run one at a time (milliseconds each)</td><td>A single session needs more than 50 writes a second (not realistic)</td></tr>
+    <tr><td class="id">013</td><td>No MediatR or AutoMapper: plain handler interfaces and Mapperly</td><td>MediatR, AutoMapper (both commercially licensed since 2025)</td><td>A small in-house dispatcher (about 40 lines) to maintain</td><td>Not expected</td></tr>
+    <tr><td class="id">014</td><td>Valkey (BSD licence) instead of Redis 8</td><td>Redis 8 (AGPL/SSPL/RSAL licences)</td><td>None functionally; protocol-compatible</td><td>The organisation standardises on a managed Redis service</td></tr>
+  </tbody>
+</table></div>
+
+<!-- 5 -->
+<h2 id="frontend">5. Front-end choice: why Angular PWA</h2>
+<p>The brief fixes two things: a C#/.NET backend and a PWA client. Those leave the front-end framework open. This decision is easy to get wrong, because the most obvious option for a .NET team, Blazor, is a poor fit for this product's main user: a patient on a mid-range Android phone over mobile data.</p>
+
+<h3>What this product needs from the client</h3>
+<ol>
+  <li><b>Reliable push through a service worker</b>, working when the app is closed, including on iPhones once the app is installed.</li>
+  <li><b>Fast first load on low-end phones and slow networks.</b> Patients open a shared link in the waiting room and won't wait 10 seconds.</li>
+  <li><b>Real-time updates</b> through the first-party SignalR JavaScript client.</li>
+  <li><b>Enterprise maintainability for 5+ years:</b> a consistent structure across a changing team, strict typing, predictable upgrades.</li>
+  <li><b>Team skills and hiring.</b></li>
+</ol>
+
+<h3>Weighted comparison</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Criterion</th><th class="num">Weight</th><th class="num">Angular</th><th class="num">React (Vite SPA)</th><th class="num">Blazor WASM</th><th class="num">Blazor Web App (Server/Auto)</th></tr></thead>
+  <tbody>
+    <tr><td>PWA, service worker and push maturity</td><td class="num">25%</td><td class="num">5</td><td class="num">5</td><td class="num">2</td><td class="num">1</td></tr>
+    <tr><td>First load and performance on low-end mobile</td><td class="num">20%</td><td class="num">4</td><td class="num">5</td><td class="num">2</td><td class="num">3</td></tr>
+    <tr><td>Enterprise structure and maintainability</td><td class="num">20%</td><td class="num">5</td><td class="num">3</td><td class="num">4</td><td class="num">4</td></tr>
+    <tr><td>Team skills and hiring market</td><td class="num">15%</td><td class="num">4</td><td class="num">5</td><td class="num">3</td><td class="num">3</td></tr>
+    <tr><td>Code sharing with the .NET backend</td><td class="num">10%</td><td class="num">3</td><td class="num">3</td><td class="num">5</td><td class="num">5</td></tr>
+    <tr><td>Long-term support and upgrade path</td><td class="num">10%</td><td class="num">5</td><td class="num">4</td><td class="num">4</td><td class="num">4</td></tr>
+    <tr class="win"><td><b>Weighted score (out of 5)</b></td><td class="num"></td><td class="num"><b>4.45</b></td><td class="num">4.30</td><td class="num">3.05</td><td class="num">3.05</td></tr>
+  </tbody>
+</table></div>
+<p class="caption">Scores are engineering judgements, not measurements, and the weights reflect this product. Code sharing scores 3 for Angular and React because generating TypeScript from OpenAPI gives most of the benefit of sharing C# models. React is a close second, and the gap is mostly structure and team skills.</p>
+
+<div class="options">
+  <div class="option chosen">
+    <h4>Angular PWA <span class="pill ok">recommended</span></h4>
+    <p class="lbl">Why</p>
+    <ul>
+      <li>The PWA support is built and maintained by the Angular team: <code>@angular/service-worker</code>, <code>SwPush</code> for subscriptions, <code>SwUpdate</code> for version rollout. One command (<code>ng add @angular/pwa</code>) adds the manifest, icons and caching config.</li>
+      <li>Opinionated structure: dependency injection, strict TypeScript, typed forms, signals, standalone components and lazy-loaded routes per role. Ten engineers write the same kind of code, which is what makes a codebase last for years.</li>
+      <li>Predictable lifecycle: a major release every 6 months, 18 months of support per major, and automated migrations through <code>ng update</code>.</li>
+      <li>Security defaults: templates escape output and sanitise URLs automatically, and XSRF support works with ASP.NET Core antiforgery out of the box.</li>
+      <li>Its structure is close to ASP.NET Core's (DI, services, interceptors), and the team already uses Angular on other products.</li>
+    </ul>
+    <p class="lbl">Costs and mitigations</p>
+    <ul>
+      <li>Steeper learning curve than React. Mitigation: a starter template, a lint rule set and a reference feature slice to copy.</li>
+      <li>The Angular service worker's push handling is fixed. Mitigation: a thin custom worker that imports <code>ngsw-worker.js</code> and adds the push acknowledgement and notification-click handling.</li>
+    </ul>
+  </div>
+  <div class="option">
+    <h4>React (Vite SPA) + Workbox <span class="pill">strong alternative</span></h4>
+    <p class="lbl">Strengths</p>
+    <ul>
+      <li>The biggest ecosystem and hiring pool. Smallest possible bundles.</li>
+      <li>Workbox gives full control of the service worker.</li>
+    </ul>
+    <p class="lbl">Why not first choice</p>
+    <ul>
+      <li>React is a library, not a framework. Routing, state, forms, data fetching and folder conventions are each a separate choice the team has to make and enforce. That governance cost grows with every engineer who joins.</li>
+      <li>The team has less in-house experience with it.</li>
+      <li>Next.js would add a Node server tier the product doesn't need, so it would be a plain SPA.</li>
+    </ul>
+    <p class="lbl">Choose it if</p>
+    <p>Hiring for React is much easier in your market, or the team already has strong React standards.</p>
+  </div>
+  <div class="option">
+    <h4>Blazor WebAssembly PWA <span class="pill hi">not for patients</span></h4>
+    <p class="lbl">Strengths</p>
+    <ul>
+      <li>C# across the whole stack. DTOs and validators are shared directly, the purest form of DRY.</li>
+    </ul>
+    <p class="lbl">Why not</p>
+    <ul>
+      <li>The .NET runtime and assemblies are typically 1.5–4 MB compressed and must download and start before the first screen appears. On a mid-range Android over 3G that takes many seconds, which fails QA-10.</li>
+      <li>Push and service-worker logic still have to be written in JavaScript and reached through JS interop.</li>
+      <li>Fewer PWA examples and libraries; iPhone performance is weaker.</li>
+    </ul>
+    <p class="lbl">Where it fits</p>
+    <p>Internal desktop tools, such as an admin back office, where download size doesn't matter. Running it alongside Angular would mean two front-end stacks, so it is rejected here.</p>
+  </div>
+  <div class="option">
+    <h4>Blazor Web App (Server / Auto) <span class="pill hi">rejected</span></h4>
+    <p class="lbl">Why not</p>
+    <ul>
+      <li>Interactive Server mode keeps a live connection to the server for every user interaction. On patchy mobile networks the UI freezes and reconnects.</li>
+      <li>It can't work offline, so it isn't a real PWA.</li>
+      <li>Every connected patient holds memory on the server for their connection, which works against the 20k-connection target.</li>
+    </ul>
+  </div>
+  <div class="option">
+    <h4>Native apps (Flutter or .NET MAUI) <span class="pill">future option</span></h4>
+    <p class="lbl">Strengths</p>
+    <ul>
+      <li>The most reliable push (FCM/APNs), with no "add to home screen" step on iPhones.</li>
+    </ul>
+    <p class="lbl">Why not now</p>
+    <ul>
+      <li>The brief asks for a PWA.</li>
+      <li>App store accounts, reviews and release delays. Every patient has to install an app before taking their first serial.</li>
+    </ul>
+    <p class="lbl">Path</p>
+    <p>If iPhone push opt-in is poor, wrap the same Angular app in Capacitor and add an FCM/APNs channel adapter. The backend doesn't change (QA-9, ADR-007).</p>
+  </div>
+</div>
+
+<!-- 6 -->
+<h2 id="code">6. Code architecture</h2>
+<p>Clean Architecture organised by feature. Each use case is one folder holding its command, handler and validator, so a change to "Call next" touches one place. The HTTP endpoint that exposes it lives in the Api project, so the Application layer never depends on ASP.NET Core; an architecture test enforces this. Modules (Scheduling, Queue, Notifications, Identity, Tenancy) communicate only through their public application contracts or domain events.</p>
+
+<pre class="code"><code class="tree">ChamberQ.sln
+├─ Directory.Build.props        <span class="c">nullable, warnings as errors, analyzers, deterministic builds</span>
+├─ Directory.Packages.props     <span class="c">central package versions</span>
+├─ docs/adr/                    <span class="c">architecture decision records, one Markdown file per decision</span>
+├─ src/
+│  ├─ ChamberQ.AppHost/         <span class="c">.NET Aspire: runs API, Worker, PostgreSQL, Valkey locally with one command</span>
+│  ├─ ChamberQ.ServiceDefaults/ <span class="c">shared OpenTelemetry, health checks, resilience defaults</span>
+│  ├─ ChamberQ.Domain/          <span class="c">aggregates, value objects, domain events, errors; no dependencies</span>
+│  │  ├─ Queue/                 <span class="c">ConsultationSession (aggregate root), QueueEntry, PacePolicy</span>
+│  │  ├─ Scheduling/            <span class="c">Organization, Chamber, Doctor, ChamberSchedule</span>
+│  │  └─ Common/                <span class="c">Entity, AggregateRoot, Result, Error, IDomainEvent, ITenantOwned</span>
+│  ├─ ChamberQ.Application/
+│  │  ├─ Queue/CallNext/        <span class="c">Command, Handler, Validator (endpoint in Api)</span>
+│  │  ├─ Queue/TakeSerial/
+│  │  ├─ Queue/GetQueueSnapshot/
+│  │  ├─ Eta/                   <span class="c">IQueueEtaCalculator, the one implementation everything uses</span>
+│  │  ├─ Notifications/         <span class="c">NotificationPolicy, INotificationChannel</span>
+│  │  └─ Abstractions/          <span class="c">ICommandHandler, IAppDbContext, ICurrentUser, ITenantContext</span>
+│  ├─ ChamberQ.Infrastructure/  <span class="c">EF Core, migrations, RLS, outbox, Web Push, SMS, KMS, Identity</span>
+│  ├─ ChamberQ.Api/             <span class="c">composition root, endpoint registration, QueueHub, middleware</span>
+│  ├─ ChamberQ.Worker/          <span class="c">OutboxDispatcher, EtaTicker, SessionGenerator, CloseOfDay</span>
+│  └─ ChamberQ.Web/             <span class="c">Angular PWA: patient/, chamber/, admin/ lazy-loaded areas</span>
+├─ tests/                       <span class="c">Domain, Application, Integration, Architecture, Security, Contract, e2e</span>
+└─ deploy/                      <span class="c">Terraform, container images, ingress config, CI/CD pipelines</span></code></pre>
+
+<h3>Business rules live in the aggregate</h3>
+<p>The doctor console and the assistant console both run the queue. <code>ConsultationSession</code> enforces every rule, so neither console can bypass them. One design choice matters for real-world accuracy: <b>Call next also ends the current consultation</b>. Doctors forget to press a separate End button, and every forgotten tap corrupts the time estimates.</p>
+<pre class="code"><code><span class="c">// Domain/Queue/ConsultationSession.cs (abridged)</span>
+public sealed class ConsultationSession : AggregateRoot, ITenantOwned
+{
+    private readonly List&lt;QueueEntry&gt; _entries = [];
+
+    public Guid TenantId { get; private set; }
+    public SessionStatus Status { get; private set; }
+    public TimeSpan Pace { get; private set; }        <span class="c">// learned time per patient, this session</span>
+    public long QueueVersion { get; private set; }    <span class="c">// bumps on every change; clients drop stale updates</span>
+
+    <span class="c">// expectedCurrentId is what the caller's screen showed as "in consultation".</span>
+    <span class="c">// If someone else has already moved the queue, the call is rejected rather than</span>
+    <span class="c">// silently ending a patient the doctor hasn't seen yet.</span>
+    public Result&lt;CallNextOutcome&gt; CallNext(Guid? expectedCurrentId, DateTimeOffset now, PacePolicy pace)
+    {
+        if (Status != SessionStatus.InProgress) return QueueErrors.SessionNotInProgress;
+
+        var current = _entries.SingleOrDefault(e =&gt; e.Status == EntryStatus.Called);
+        if (current?.Id != expectedCurrentId) return QueueErrors.StaleView;
+
+        if (current is not null) Complete(current, now, pace);
+
+        var next = _entries.Where(e =&gt; e.IsWaiting).MinBy(e =&gt; e.Position);
+        if (next is not null)
+        {
+            next.MarkCalled(now);
+            Changed(new PatientCalled(Id, next.Id, next.PatientId));
+        }
+
+        return current is null &amp;&amp; next is null
+            ? QueueErrors.QueueEmpty
+            : new CallNextOutcome(Ended: current?.Id, Called: next?.Id);
+    }
+
+    private void Complete(QueueEntry entry, DateTimeOffset now, PacePolicy pace)
+    {
+        var actual = entry.Complete(now);
+        Pace = pace.Learn(Pace, actual);              <span class="c">// §8</span>
+        Changed(new ConsultationEnded(Id, entry.Id, entry.PatientId));
+    }
+
+    private void Changed(IDomainEvent e) { QueueVersion++; Raise(e); }
+}</code></pre>
+
+<h3>DRY conventions, written once and used everywhere</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Concern</th><th>Single implementation</th></tr></thead>
+  <tbody>
+    <tr><td>Errors</td><td>A <code>Result</code>/<code>Error</code> type. One mapper turns errors into RFC 9457 <code>ProblemDetails</code>; no endpoint builds its own error response.</td></tr>
+    <tr><td>Validation</td><td>A generic <code>ValidationFilter&lt;T&gt;</code> runs the FluentValidation validator for any request</td></tr>
+    <tr><td>Authorization</td><td>Named policies (<code>SessionOperator</code>, <code>SerialOwner</code>, <code>TenantAdmin</code>) with resource-based handlers. Endpoints declare a policy and never check roles inline.</td></tr>
+    <tr><td>Tenant isolation</td><td>One <code>ITenantOwned</code> marker. EF builds the global query filter for every entity that has it, and an interceptor sets <code>app.tenant_id</code> for PostgreSQL RLS.</td></tr>
+    <tr><td>Session locking</td><td>One <code>ISessionLock.AcquireAsync(sessionId)</code> used by every queue command handler (ADR-012)</td></tr>
+    <tr><td>Idempotency</td><td>One endpoint filter honours the <code>Idempotency-Key</code> header for all POST commands</td></tr>
+    <tr><td>Audit columns and outbox</td><td>EF Core <code>SaveChangesInterceptor</code>s stamp audit fields and write domain events to the outbox in the same transaction</td></tr>
+    <tr><td>Field encryption</td><td>An EF value converter backed by <code>IFieldEncryptor</code>; entities just mark properties <code>[Encrypted]</code></td></tr>
+    <tr><td>Expected-time maths</td><td><code>IQueueEtaCalculator</code> serves the REST snapshot, the hub broadcast, the ticker and push wording</td></tr>
+    <tr><td>Notification rules</td><td><code>NotificationPolicy</code> decides what to send and when. Channels only deliver.</td></tr>
+    <tr><td>Time</td><td><code>TimeProvider</code> is injected everywhere, so tests control the clock</td></tr>
+    <tr><td>Front-end contract</td><td>TypeScript models and services generated from OpenAPI. A shared signal-based <code>QueueStore</code> serves the patient and chamber screens.</td></tr>
+  </tbody>
+</table></div>
+
+<!-- 7 -->
+<h2 id="realtime">7. Real-time and notifications</h2>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor Dr as Doctor console
+  participant API as ChamberQ.Api
+  participant DB as PostgreSQL
+  participant W as ChamberQ.Worker
+  participant Hub as SignalR via Valkey
+  participant WPS as Push service
+  actor Pt as Called patient
+  actor Q as Waiting patients
+  Dr->>API: POST /api/v1/sessions/{id}/call-next with Idempotency-Key and expectedCurrentId
+  API->>DB: BEGIN, lock session row, end current, call next, version + 1, insert outbox rows, COMMIT
+  API-->>Dr: 200 OK, ended serial 13, called serial 14
+  DB-->>W: NOTIFY outbox
+  W->>DB: claim rows with FOR UPDATE SKIP LOCKED
+  W->>W: recalculate expected times
+  W->>Hub: QueueUpdated to group session:{id}
+  Hub-->>Q: new times, serial numbers only
+  W->>Hub: YouAreCalled to the patient's user
+  Hub-->>Pt: full-screen alert with sound if the app is open
+  W->>WPS: Web Push, urgency high, TTL 10 min
+  WPS-->>Pt: system notification, even if the app is closed
+  Pt->>API: service worker acknowledges receipt
+  W->>W: no acknowledgement after 60 s, so escalate
+  W-->>Pt: SMS "Serial 14, please come in"
+  W->>WPS: thank-you push to serial 13
+</pre></div>
+<p class="caption">One "Call next" from tap to patients. Web Push gives no delivery receipt, so the service worker reports when it shows the notification. A "called" alert that nobody acknowledges escalates to SMS.</p>
+
+<h3>Notification policy</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Event</th><th>Recipient</th><th>Push</th><th>Example wording</th></tr></thead>
+  <tbody>
+    <tr><td>Serial taken</td><td>That patient</td><td><span class="pill">normal</span></td><td>"Serial 14 confirmed for Dr. Ahmed, Tue 7:00 PM."</td></tr>
+    <tr><td>Session started</td><td>All waiting</td><td><span class="pill">normal</span></td><td>"Dr. Ahmed has started. Your expected time is around 7:40 PM."</td></tr>
+    <tr><td>Turn is near (N ahead, default 2)</td><td>That patient</td><td><span class="pill ok">high</span></td><td>"2 patients before you. Please be near the chamber."</td></tr>
+    <tr><td>Called</td><td>That patient</td><td><span class="pill ok">high</span> + SMS after 60 s</td><td>"Serial 14, Dr. Ahmed is calling you now."</td></tr>
+    <tr><td>Expected time moved by 15 min or more</td><td>Affected patients</td><td><span class="pill">normal</span>, max 1 per 20 min</td><td>"Running late. Your new expected time is around 8:05 PM."</td></tr>
+    <tr><td>Paused or cancelled</td><td>All waiting</td><td><span class="pill ok">high</span></td><td>"Dr. Ahmed is on a short break, back around 8:15 PM."</td></tr>
+    <tr><td>Consultation ended</td><td>That patient</td><td><span class="pill">normal</span></td><td>"Thank you for visiting Dr. Ahmed today. Get well soon."</td></tr>
+  </tbody>
+</table></div>
+<p><b>Exactly-once delivery from the patient's point of view.</b> Each notification row records the outbox message that caused it, with <code>UNIQUE (outbox_message_id, user_id, channel)</code>. A retried outbox message can't send twice. A patient who is skipped and recalled later still gets a second "called" message, because that is a new event.</p>
+
+<div class="callout warn">
+  <p><b>iPhones.</b> Safari delivers Web Push only to PWAs added to the home screen (iOS 16.4 and later). The app detects iOS and guides the patient through "Add to Home Screen" before asking for notification permission, and only after a tap so the request is never blocked. Until they install it, SMS escalation covers the "called" message.</p>
+</div>
+
+<h3>Connection resilience</h3>
+<ul class="tight">
+  <li>SignalR reconnects automatically with back-off. After reconnecting, the client calls <code>WatchSession</code> again (group membership doesn't survive a reconnect) and fetches a REST snapshot.</li>
+  <li>Every snapshot and broadcast carries <code>queueVersion</code>. The client ignores anything older, so updates arriving out of order can't move the display backwards. This is also why several Worker replicas can process outbox rows in parallel safely.</li>
+  <li>If no update arrives for 90 seconds (the server heartbeat is every 30 s), the client falls back to polling every 15 seconds until the socket recovers.</li>
+  <li>The service worker caches the app shell. Offline, the screen shows the last known state with a clear "last updated" time.</li>
+</ul>
+
+<!-- 8 -->
+<h2 id="eta">8. Waiting-time estimation</h2>
+<h4>Pace: learned time per patient</h4>
+<ul class="tight">
+  <li><b>Starting value</b> comes from <code>doctor_pace</code> for that doctor at that chamber. A new doctor starts from the admin's default.</li>
+  <li><b>Learning:</b> after each consultation, <code>pace = α·actual + (1 − α)·pace</code> with α = 0.3. This is an exponentially weighted moving average (EWMA), so recent patients count most without one long case swinging the estimate.</li>
+  <li><b>Outlier clamp:</b> the actual duration is limited to [2 min, 3 × pace] before learning.</li>
+  <li><b>Close of day:</b> the session's final pace is blended into <code>doctor_pace</code>.</li>
+  <li><b>Measured:</b> each serial stores the expected time it showed 30 minutes before the call and its actual call time. QA-8 accuracy is reported from that data, not assumed.</li>
+</ul>
+<pre class="code"><code><span class="c">// Application/Eta/QueueEtaCalculator.cs</span>
+public sealed class QueueEtaCalculator(TimeProvider clock) : IQueueEtaCalculator
+{
+    public IReadOnlyList&lt;EntryEta&gt; Calculate(SessionSnapshot s)
+    {
+        var now = clock.GetUtcNow();
+
+        var cursor = s.Status switch
+        {
+            SessionStatus.InProgress when s.CurrentCalledAt is { } calledAt
+                =&gt; now + Max(s.Pace - (now - calledAt), s.MinRemaining),   <span class="c">// remaining time of current consult</span>
+            SessionStatus.InProgress =&gt; now,                                 <span class="c">// between patients</span>
+            SessionStatus.Paused     =&gt; Max(now, s.ResumeExpectedAt ?? now),
+            _                        =&gt; Max(now, s.ScheduledStart)          <span class="c">// not started yet</span>
+        };
+
+        var result = new List&lt;EntryEta&gt;(s.Waiting.Count);
+        foreach (var entry in s.Waiting)                   <span class="c">// ordered by position</span>
+        {
+            result.Add(new EntryEta(entry.TokenNo, entry.Ahead, RoundUpTo5Min(cursor)));
+            cursor += s.Pace;
+        }
+        return result;
+    }
+}</code></pre>
+<ul class="tight">
+  <li><b>Recalculated on every queue event, plus a 60-second ticker</b> for active sessions. This handles the cases where nothing happens but time passes: the doctor is late, or a consultation is running long. The calculation stays on the server and is never duplicated in TypeScript.</li>
+  <li><b>Shown honestly:</b> "around 7:40 PM", rounded up to 5 minutes, next to the exact count of patients ahead.</li>
+  <li><b>Pure function:</b> no stored state and an injected clock, so it is covered by table-driven unit tests.</li>
+</ul>
+
+<!-- 9 -->
+<h2 id="states">9. State machines</h2>
+<h3>Session</h3>
+<div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> Scheduled: generated from weekly schedule
+  Scheduled --> Open: serial booking opens
+  Open --> InProgress: doctor taps Start
+  InProgress --> Paused: break
+  Paused --> InProgress: resume
+  InProgress --> Closed: doctor taps Close
+  Scheduled --> Cancelled
+  Open --> Cancelled: doctor unavailable, all notified
+  Closed --> [*]
+  Cancelled --> [*]
+</pre></div>
+<h3>Queue entry (one serial)</h3>
+<div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> Booked: app, walk-in or phone
+  Booked --> CheckedIn: arrives at chamber
+  Booked --> Cancelled: patient or assistant cancels
+  CheckedIn --> Called: Call next
+  Booked --> Called: when check-in is optional
+  Called --> Completed: next patient called, or session closed
+  Called --> Skipped: patient not present
+  Skipped --> CheckedIn: recalled or arrives late
+  Booked --> NoShow: session closed
+  CheckedIn --> NoShow: session closed
+  Skipped --> NoShow: session closed
+  Completed --> [*]
+  Cancelled --> [*]
+  NoShow --> [*]
+</pre></div>
+<p class="caption">Every transition is a method on the aggregate and writes a <code>queue_event</code> row with the actor and time. That row is both the audit trail and the data for measuring pace and accuracy.</p>
+
+<!-- 10 -->
+<h2 id="db">10. Data architecture</h2>
+<p>PostgreSQL with snake_case naming. Primary keys are UUID version 7 (<code>Guid.CreateVersion7()</code>): they sort by time, so indexes stay compact, and they can't be guessed. Timestamps are <code>timestamptz</code> in UTC, shown in the chamber's time zone.</p>
+
+<h3>Tenancy model</h3>
+<ul class="tight">
+  <li><b>Tenant-owned</b> (carry <code>tenant_id</code>): chambers, schedules, staff, sessions, serials, queue events, audit entries. EF global filters plus PostgreSQL row-level security (<code>USING (tenant_id = current_setting('app.tenant_id')::uuid)</code>) mean a missed filter in code still can't leak another tenant's data.</li>
+  <li><b>Global</b>: patient accounts and profiles, because a patient visits many organisations. Doctors also have one global identity (unique registration number) and are linked to tenants through schedules and affiliations. A patient's data is reached only through their own serials, so no tenant can browse patients it has never served.</li>
+</ul>
+
+<h3>Core queue domain</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  ORGANIZATION ||--o{ CHAMBER : "operates"
+  ORGANIZATION ||--o{ DOCTOR_AFFILIATION : "contracts"
+  DOCTOR ||--o{ DOCTOR_AFFILIATION : "practises at"
+  APP_USER ||--o{ PATIENT : "manages profiles"
+  APP_USER ||--o| DOCTOR : "is"
+  APP_USER ||--o{ CHAMBER_STAFF : "works as"
+  CHAMBER ||--o{ CHAMBER_STAFF : "employs"
+  DOCTOR ||--o{ CHAMBER_STAFF : "assisted by"
+  DOCTOR ||--o{ CHAMBER_SCHEDULE : "sits"
+  CHAMBER ||--o{ CHAMBER_SCHEDULE : "hosts"
+  CHAMBER_SCHEDULE |o--o{ CONSULTATION_SESSION : "generates"
+  DOCTOR ||--o{ CONSULTATION_SESSION : "holds"
+  CHAMBER ||--o{ CONSULTATION_SESSION : "at"
+  CONSULTATION_SESSION ||--o{ QUEUE_ENTRY : "contains"
+  PATIENT ||--o{ QUEUE_ENTRY : "takes serial"
+  QUEUE_ENTRY ||--o{ QUEUE_EVENT : "history"
+  DOCTOR ||--o{ DOCTOR_PACE : "learned pace"
+  CHAMBER ||--o{ DOCTOR_PACE : "per chamber"
+
+  ORGANIZATION {
+    uuid id PK
+    varchar name
+    varchar slug UK
+    varchar status "Active, Suspended"
+    varchar data_region
+    jsonb settings "near-turn N, SMS budget, check-in mode"
+    varchar oidc_authority "staff SSO, optional"
+  }
+  APP_USER {
+    uuid id PK
+    bytea phone_hash UK "HMAC for lookup"
+    bytea phone_enc "encrypted"
+    varchar email UK "staff only"
+    varchar password_hash "staff only"
+    boolean two_factor_enabled
+    varchar security_stamp
+    varchar preferred_language
+    timestamptz created_at
+  }
+  PATIENT {
+    uuid id PK
+    uuid owner_user_id FK
+    bytea full_name_enc
+    bytea date_of_birth_enc
+    varchar sex
+    varchar relation "self, child, parent"
+    timestamptz created_at
+    timestamptz erased_at
+  }
+  DOCTOR {
+    uuid id PK
+    uuid user_id FK
+    varchar full_name
+    varchar specialty
+    varchar registration_no UK "BMDC"
+    boolean is_active
+  }
+  DOCTOR_AFFILIATION {
+    uuid tenant_id PK
+    uuid doctor_id PK
+    smallint default_pace_seconds
+    varchar status
+  }
+  CHAMBER {
+    uuid id PK
+    uuid tenant_id FK
+    varchar name
+    varchar address
+    varchar time_zone
+  }
+  CHAMBER_STAFF {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+    uuid chamber_id FK
+    uuid doctor_id FK
+    varchar staff_role "Assistant, OrgAdmin"
+  }
+  CHAMBER_SCHEDULE {
+    uuid id PK
+    uuid tenant_id FK
+    uuid doctor_id FK
+    uuid chamber_id FK
+    smallint day_of_week
+    time start_time
+    time end_time
+    smallint max_patients
+    smallint booking_opens_hours_before
+    date valid_from
+    date valid_to
+  }
+  CONSULTATION_SESSION {
+    uuid id PK
+    uuid tenant_id FK
+    uuid doctor_id FK
+    uuid chamber_id FK
+    uuid schedule_id FK "null when ad hoc"
+    date session_date
+    timestamptz scheduled_start
+    timestamptz scheduled_end
+    timestamptz started_at
+    timestamptz closed_at
+    varchar status
+    smallint max_patients
+    int next_token_no
+    int pace_seconds "live EWMA"
+    timestamptz resume_expected_at
+    bigint queue_version
+  }
+  QUEUE_ENTRY {
+    uuid id PK
+    uuid tenant_id FK
+    uuid session_id FK
+    uuid patient_id FK
+    int token_no "serial shown"
+    numeric position "order, allows insert"
+    varchar status
+    varchar source "App, WalkIn, Phone"
+    boolean is_priority
+    uuid booked_by_user_id FK
+    timestamptz booked_at
+    timestamptz checked_in_at
+    timestamptz called_at
+    timestamptz completed_at
+    timestamptz eta_shown_t_minus_30 "accuracy metric"
+    timestamptz last_notified_eta
+  }
+  QUEUE_EVENT {
+    bigint id PK
+    uuid tenant_id FK
+    uuid session_id FK
+    uuid queue_entry_id FK
+    varchar event_type
+    uuid actor_user_id FK
+    jsonb data
+    timestamptz occurred_at "partition key"
+  }
+  DOCTOR_PACE {
+    uuid doctor_id PK
+    uuid chamber_id PK
+    int ewma_seconds
+    int sample_count
+    timestamptz updated_at
+  }
+</pre></div>
+
+<h3>Identity, notifications and platform</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  APP_USER ||--o{ USER_ROLE : "has"
+  ROLE ||--o{ USER_ROLE : "granted"
+  APP_USER ||--o{ PUSH_SUBSCRIPTION : "devices"
+  APP_USER ||--o{ NOTIFICATION : "receives"
+  QUEUE_ENTRY |o--o{ NOTIFICATION : "about"
+  OUTBOX_MESSAGE ||--o{ NOTIFICATION : "caused"
+  APP_USER ||--o{ USER_CONSENT : "agreed"
+  APP_USER |o--o{ AUDIT_LOG : "acted"
+  APP_USER ||--o{ IDEMPOTENCY_RECORD : "sent"
+
+  ROLE {
+    uuid id PK
+    varchar name UK "Patient, Doctor, Assistant, OrgAdmin, Operator"
+  }
+  USER_ROLE {
+    uuid user_id PK
+    uuid role_id PK
+    uuid tenant_id PK "null for global roles"
+  }
+  PUSH_SUBSCRIPTION {
+    uuid id PK
+    uuid user_id FK
+    text endpoint UK
+    varchar p256dh
+    varchar auth_secret
+    varchar platform "android, ios, desktop"
+    timestamptz last_success_at
+    timestamptz revoked_at "set on 404 or 410"
+  }
+  NOTIFICATION {
+    uuid id PK
+    uuid user_id FK
+    uuid queue_entry_id FK
+    uuid outbox_message_id FK
+    varchar type "Called, NearTurn, EtaChanged, ThankYou"
+    varchar channel "InApp, WebPush, Sms"
+    varchar status "Pending, Sent, Acknowledged, Failed"
+    smallint attempts
+    timestamptz sent_at
+    timestamptz acknowledged_at
+  }
+  OUTBOX_MESSAGE {
+    uuid id PK
+    varchar type
+    smallint schema_version
+    jsonb payload
+    timestamptz occurred_at
+    timestamptz processed_at
+    smallint attempts
+    text last_error
+  }
+  IDEMPOTENCY_RECORD {
+    uuid user_id PK
+    varchar key PK
+    bytea request_hash
+    smallint status_code
+    jsonb response
+    timestamptz expires_at
+  }
+  USER_CONSENT {
+    uuid id PK
+    uuid user_id FK
+    varchar purpose "terms, privacy, sms"
+    varchar policy_version
+    timestamptz granted_at
+    timestamptz withdrawn_at
+  }
+  OTP_CHALLENGE {
+    uuid id PK
+    bytea phone_hash
+    bytea code_hash
+    smallint attempts
+    timestamptz expires_at
+    timestamptz consumed_at
+    inet requested_ip
+  }
+  AUDIT_LOG {
+    bigint id PK
+    uuid tenant_id FK
+    uuid actor_user_id FK
+    varchar action
+    varchar entity
+    uuid entity_id
+    inet ip
+    jsonb details
+    bytea prev_hash "hash chain, tamper evident"
+    timestamptz occurred_at
+  }
+</pre></div>
+<p class="caption">The ASP.NET Core Identity tables (claims, logins, tokens) are mapped to snake_case and left out of the diagram for clarity.</p>
+
+<h3>Constraints and indexes that carry business rules</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Rule</th><th>Enforcement</th></tr></thead>
+  <tbody>
+    <tr><td>Only one patient in consultation per session</td><td><code>EXCLUDE USING btree (session_id WITH =) WHERE (status = 'Called') DEFERRABLE INITIALLY DEFERRED</code>. Checked at commit, because Call next completes one patient and calls the next in the same save; a plain unique index failed when the database wrote the new row first.</td></tr>
+    <tr><td>Serials unique within a session</td><td><code>UNIQUE (session_id, token_no)</code></td></tr>
+    <tr><td>One active serial per patient per session</td><td><code>UNIQUE (session_id, patient_id) WHERE status NOT IN ('Cancelled','NoShow')</code></td></tr>
+    <tr><td>No overbooking, even under a burst of 500 bookings a minute</td><td>Session row locked (<code>SELECT … FOR UPDATE</code>); <code>next_token_no</code> checked against <code>max_patients</code> and incremented in the same short transaction</td></tr>
+    <tr><td>Two operators can't both advance the queue</td><td>The row lock serialises commands. <code>expectedCurrentId</code> rejects intent based on a stale screen.</td></tr>
+    <tr><td>A retried request doesn't act twice</td><td><code>IDEMPOTENCY_RECORD</code> (user, key) kept for 24 h; the stored response is replayed</td></tr>
+    <tr><td>No duplicate notifications</td><td><code>UNIQUE (outbox_message_id, user_id, channel)</code></td></tr>
+    <tr><td>Tenant isolation</td><td>RLS policies on every tenant-owned table. The app database role has no <code>BYPASSRLS</code>.</td></tr>
+    <tr><td>Audit entries can't be changed</td><td>The app role has only <code>INSERT</code> on <code>audit_log</code>; a hash chain detects tampering</td></tr>
+    <tr><td>Hot reads</td><td><code>(session_id, status, position)</code>, <code>(patient_id, booked_at DESC)</code>, <code>(tenant_id, chamber_id, session_date)</code>, outbox <code>(occurred_at) WHERE processed_at IS NULL</code></td></tr>
+  </tbody>
+</table></div>
+
+<h3>Data lifecycle</h3>
+<ul class="tight">
+  <li><code>queue_event</code>, <code>notification</code> and <code>audit_log</code> are partitioned by month. Retention: 24 months for operational data, 7 years for audit logs (configurable per tenant).</li>
+  <li>Outbox rows are purged after 7 days, idempotency records after 24 h, OTP challenges after 1 h.</li>
+  <li>Erasure requests anonymise the patient (encrypted fields destroyed, <code>erased_at</code> set) but keep anonymous queue statistics.</li>
+  <li>Reporting reads from a read replica, so it never competes with the queue.</li>
+</ul>
+
+<!-- 11 -->
+<h2 id="api">11. API and hub contract</h2>
+<p>REST under <code>/api/v1</code>, documented by OpenAPI (UI only outside production). Errors are always <code>application/problem+json</code> with a trace ID. CI runs an OpenAPI diff on every pull request and fails if a breaking change appears without a version bump.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Method and path</th><th>Who</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>POST /auth/otp</code>, <code>/auth/otp/verify</code></td><td>Anyone</td><td>Phone sign-in. The response is the same whether or not the number is registered.</td></tr>
+    <tr><td><code>POST /auth/staff/login</code>, <code>/2fa</code>, <code>GET /auth/sso/{tenant}</code></td><td>Staff</td><td>Password + TOTP, or OIDC redirect</td></tr>
+    <tr><td><code>GET /doctors?specialty=&amp;chamberId=</code></td><td>Patient</td><td>Find a doctor and their upcoming sessions</td></tr>
+    <tr><td><code>POST /sessions/{id}/serials</code></td><td>Patient, assistant</td><td>Take a serial (idempotent)</td></tr>
+    <tr><td><code>DELETE /serials/{id}</code></td><td>Owner, assistant</td><td>Cancel a serial</td></tr>
+    <tr><td><code>GET /me/serials</code></td><td>Patient</td><td>My serials with live expected times</td></tr>
+    <tr><td><code>GET /sessions/{id}/queue</code></td><td>Participant, staff</td><td>Snapshot plus <code>queueVersion</code>. Patients get serial numbers only; staff also get names.</td></tr>
+    <tr><td><code>POST /sessions/{id}/start | pause | resume | close</code></td><td>Doctor, assistant</td><td>Session lifecycle (idempotent)</td></tr>
+    <tr><td><code>POST /sessions/{id}/call-next</code></td><td>Doctor, assistant</td><td>Body: <code>{ expectedCurrentId }</code>. Ends the current consultation and calls the next patient.</td></tr>
+    <tr><td><code>POST /serials/{id}/skip | recall | check-in</code></td><td>Doctor, assistant</td><td>Move one serial through its states</td></tr>
+    <tr><td><code>PUT /serials/{id}/position</code></td><td>Assistant</td><td>Move a serial forward for an emergency (audited, reason required)</td></tr>
+    <tr><td><code>POST /notifications/{id}/ack</code></td><td>Service worker</td><td>Acknowledge that a push was shown (stops SMS escalation)</td></tr>
+    <tr><td><code>POST /me/push-subscriptions</code>, <code>DELETE …/{id}</code></td><td>Signed in</td><td>Register or remove this device for push</td></tr>
+    <tr><td><code>GET /me/data-export</code>, <code>POST /me/erasure-request</code></td><td>Patient</td><td>Data subject rights</td></tr>
+    <tr><td><code>GET|PUT /me/profile</code>, <code>GET|POST|DELETE /me/photo</code></td><td>Signed in</td><td>Own name and photo. Photos: at most 512 KB, type decided from the file's bytes (JPEG, PNG or WebP only), stored in PostgreSQL, served only to the owner with <code>nosniff</code> and a sandboxing CSP</td></tr>
+    <tr><td><code>POST /me/password</code></td><td>Staff</td><td>Change password: rate-limited, wrong attempts count towards lockout, other devices signed out within 5 minutes</td></tr>
+    <tr><td><code>GET /me/notifications</code>, <code>POST /me/notifications/read</code></td><td>Signed in</td><td>The navbar bell: latest 30 in-app notifications and unread count. "Read" is separate from push acknowledgement, so reading never cancels SMS escalation.</td></tr>
+    <tr><td><code>/admin/*</code>, <code>/platform/*</code></td><td>Org admin, operator</td><td>Tenant configuration; tenant onboarding</td></tr>
+  </tbody>
+</table></div>
+
+<h4>SignalR hub: <code>/hubs/queue</code></h4>
+<div class="scroll"><table>
+  <thead><tr><th>Direction</th><th>Message</th><th>Payload</th></tr></thead>
+  <tbody>
+    <tr><td>Client → server</td><td><code>WatchSession(sessionId)</code></td><td>Allowed only if the caller holds a serial in that session or is its staff</td></tr>
+    <tr><td>Server → group</td><td><code>QueueUpdated</code></td><td><code>{ v: 1, queueVersion, status, nowServing, entries: [{ tokenNo, ahead, eta }] }</code>. No names and no IDs that can be linked to a person.</td></tr>
+    <tr><td>Server → user</td><td><code>YouAreCalled</code>, <code>Notification</code></td><td>Personal messages, sent only to that user's connections</td></tr>
+    <tr><td>Server → group</td><td><code>SessionStatusChanged</code></td><td><code>{ status, resumeExpectedAt }</code></td></tr>
+  </tbody>
+</table></div>
+
+<h4>Versioning installed PWAs</h4>
+<p>Installed PWAs can keep running an old version for days. Every request sends <code>X-Client-Version</code>. The server supports the current and previous client versions, and returns <code>426 Upgrade Required</code> for anything older. The client then uses <code>SwUpdate</code> to activate the new build and reload. Hub payloads carry <code>v</code>, and new fields are only ever added, never changed.</p>
+
+<!-- 12 -->
+<h2 id="security">12. Security and privacy</h2>
+<p>The target is OWASP ASVS level 2, with secure-by-default building blocks so individual features can't forget a control.</p>
+
+<h3>Threat model (STRIDE)</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Threat</th><th>Example</th><th>Controls</th></tr></thead>
+  <tbody>
+    <tr><td>Spoofing</td><td>Brute-forcing a patient's one-time code; stealing a staff account</td><td>6-digit code, stored hashed, 5-minute expiry, 5 attempts, limits per phone and per IP, identical responses for known and unknown numbers. Staff need TOTP or SSO with MFA. The operator needs a hardware key.</td></tr>
+    <tr><td>Tampering</td><td>A patient calls <code>call-next</code>; staff edit another doctor's queue</td><td>Resource-based authorization (staff linked to that doctor, chamber and tenant), antiforgery, server-side validation, RLS</td></tr>
+    <tr><td>Repudiation</td><td>"I never skipped that patient"</td><td><code>queue_event</code> with actor and time; append-only <code>audit_log</code> with a hash chain, exported to the SIEM</td></tr>
+    <tr><td>Information disclosure</td><td>Reading others' serials by changing IDs (IDOR); cross-tenant leaks; data in push payloads or logs</td><td>Unguessable IDs plus an ownership filter in every query; RLS; anonymous group broadcasts; push payloads with no medical context, encrypted end to end (RFC 8291); phone numbers and names encrypted; log scrubbing</td></tr>
+    <tr><td>Denial of service</td><td>OTP flooding to run up SMS costs ("SMS pumping"); mass booking; connection storms</td><td>Valkey-backed rate limits per IP, phone, user and tenant; per-tenant SMS budget with a circuit breaker; serial caps per account; SignalR message size and connection-count limits; WAF at the edge</td></tr>
+    <tr><td>Elevation of privilege</td><td>A patient gains staff access; a tenant admin reaches another tenant</td><td>Roles granted only by admins and audited; security stamp revalidated every 5 minutes; tenant taken from the authenticated principal, never from request input; least-privilege database roles (migrations run under a separate role in the pipeline)</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Controls</h3>
+<ul class="tight">
+  <li><b>Browser:</b> same-origin HttpOnly, Secure, <code>SameSite=Strict</code> cookies; strict CSP (no inline script); HSTS preload; <code>frame-ancestors 'none'</code>; <code>nosniff</code>; a restrictive <code>Permissions-Policy</code>.</li>
+  <li><b>Encryption:</b> TLS 1.3 in transit. Disk and backup encryption at rest. Application-level envelope encryption for phone numbers, names and dates of birth: data keys are wrapped by a cloud key management service (KMS) and rotated yearly. Phone lookup uses an HMAC with a separate secret value (a "pepper").</li>
+  <li><b>Secrets:</b> VAPID keys, database credentials and SMS keys live in a secrets manager and are rotated on a schedule. gitleaks blocks commits containing secrets.</li>
+  <li><b>Supply chain:</b> lock files; Dependabot or Renovate; vulnerable-package checks for NuGet and npm; Trivy image scans; a software bill of materials (CycloneDX) for each release; signed container images.</li>
+  <li><b>Verification:</b> CodeQL static analysis on every PR; an authorization matrix test covering every endpoint × every role × another tenant; an OWASP ZAP scan on every staging deploy; an external penetration test before go-live and every year after.</li>
+</ul>
+
+<h3>Privacy and compliance</h3>
+<ul class="tight">
+  <li><b>Data minimisation:</b> the system holds no diagnosis, prescription or clinical note. The most sensitive fact it stores is that a person visited a given doctor, so it is still treated as health-related personal data.</li>
+  <li><b>Legal basis:</b> versioned consent (<code>USER_CONSENT</code>) for terms, privacy policy and SMS. A privacy notice is shown before the first serial.</li>
+  <li><b>Data subject rights:</b> self-service data export and erasure; operator tooling for requests made through a tenant.</li>
+  <li><b>Residency:</b> <code>organization.data_region</code> lets a tenant be pinned to a regional deployment (§16).</li>
+  <li><b>Frameworks:</b> designed to meet Bangladesh's personal data protection requirements, with GDPR and HIPAA-ready controls (audit, encryption, access logging, breach runbook). Formal certification depends on the hosting agreements and is out of v1 scope. Legal review confirms the applicable law before launch.</li>
+</ul>
+
+<!-- 13 -->
+<h2 id="resilience">13. Resilience and recovery</h2>
+<h3>Failure modes</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Failure</th><th>Effect without design</th><th>Detection</th><th>Designed response</th></tr></thead>
+  <tbody>
+    <tr><td>Chamber internet drops</td><td>The doctor can't call patients</td><td>Console connection indicator</td><td>Commands retry with the same idempotency key, so nothing runs twice. The console guides staff to a mobile hotspot. Patients' times keep updating from the server ticker. No offline writes: the server stays the single source of truth.</td></tr>
+    <tr><td>Patient phone offline or app closed</td><td>The patient misses their call</td><td>No acknowledgement within 60 s</td><td>SMS escalation. The push service also holds the message until its expiry (TTL).</td></tr>
+    <tr><td>Worker crash</td><td>Notifications stop</td><td>Outbox lag alert (10 s)</td><td>2 Worker replicas sharing work safely (<code>SKIP LOCKED</code>); scheduled jobs use a leader lock; events are processed after restart</td></tr>
+    <tr><td>Valkey down</td><td>Messages don't reach clients on other API replicas; rate limiting is lost</td><td>Health check</td><td>Managed Valkey with a replica. Clients fall back to polling. Rate limits fall back to per-replica in-memory limits.</td></tr>
+    <tr><td>Database primary fails</td><td>All writes fail</td><td>Managed failover</td><td>Synchronous standby, failover under 60 s, EF Core retry strategy for transient errors</td></tr>
+    <tr><td>Push service errors or expired subscriptions</td><td>Silent loss</td><td>404/410 responses</td><td>Subscription revoked; SMS used for "called"; the app asks the patient to re-enable notifications next time</td></tr>
+    <tr><td>SMS gateway down</td><td>No escalation</td><td>Error rate</td><td>Fail over to the secondary gateway (Polly circuit breaker)</td></tr>
+    <tr><td>Bad release</td><td>Errors in production</td><td>SLO burn-rate alert</td><td>Rolling deploy with health gates, automatic rollback, feature flags per tenant</td></tr>
+    <tr><td>Doctor leaves without closing the session</td><td>Patients wait for nothing</td><td>Scheduled end time + 60 min</td><td>Auto-close job marks remaining serials as no-shows and notifies the patients</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Disaster recovery</h3>
+<ul class="tight">
+  <li><b>RPO ≤ 5 minutes</b> (continuous WAL archiving and point-in-time recovery). <b>RTO ≤ 1 hour</b> (infrastructure as code, so a full environment can be rebuilt in another region).</li>
+  <li>Backups are copied to a second region and are immutable for 30 days to protect against ransomware.</li>
+  <li>A restore drill runs every quarter and the measured RTO is recorded. A runbook is kept for each failure mode above.</li>
+</ul>
+
+<!-- 14 -->
+<h2 id="deploy">14. Deployment and operations</h2>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  U["Phones and chamber PCs"] -->|"HTTPS 443"| ING["Ingress and WAF: TLS, static PWA, WebSocket routing"]
+  subgraph Cluster["Container platform: Azure Container Apps, AWS ECS or Kubernetes"]
+    ING --> API1["api replica 1"]
+    ING --> API2["api replica 2..n, autoscaled on connections"]
+    WK1["worker replica 1"]
+    WK2["worker replica 2"]
+  end
+  API1 --> PG[("PostgreSQL 18, HA, PITR")]
+  API2 --> PG
+  WK1 --> PG
+  WK2 --> PG
+  PG --> RR[("Read replica for reports")]
+  API1 --- VK[("Valkey, replicated")]
+  API2 --- VK
+  WK1 --- VK
+  WK2 --- VK
+  Cluster -.-> OT["OpenTelemetry collector, dashboards, alerts, SIEM"]
+  KMS["Secrets manager and KMS"] -.-> Cluster
+  CI["CI/CD pipeline"] -->|"signed images, migrations, deploy"| Cluster
+</pre></div>
+
+<div class="scroll"><table>
+  <thead><tr><th>Area</th><th>Practice</th></tr></thead>
+  <tbody>
+    <tr><td>Environments</td><td>Local (one-command .NET Aspire), dev, staging (production-like, synthetic data only), production. No real patient data outside production.</td></tr>
+    <tr><td>Infrastructure</td><td>Terraform modules per environment, reviewed like code. No manual changes to production.</td></tr>
+    <tr><td>Branching and release</td><td>Trunk-based development with short-lived branches, required reviews, semantic versioning, release notes generated from conventional commits</td></tr>
+    <tr><td>Deployment</td><td>Rolling deploys with readiness gates. Database migrations follow expand-then-contract so old and new versions can run side by side.</td></tr>
+    <tr><td>Feature management</td><td><code>Microsoft.FeatureManagement</code> with per-tenant targeting, used for pilots and safe rollout</td></tr>
+    <tr><td>Observability</td><td>OpenTelemetry traces from the doctor's tap to the push send. RED metrics per endpoint. Business metrics: serials, no-show rate, estimate accuracy, push acknowledgement rate.</td></tr>
+    <tr><td>Alerting</td><td>Alerts on SLO burn rate (fast and slow windows), not on raw CPU. Every alert links to its runbook.</td></tr>
+    <tr><td>Cost at launch</td><td>About $250–450 a month on a managed cloud (2–3 API, 2 Worker, HA PostgreSQL, Valkey, monitoring), plus SMS usage</td></tr>
+  </tbody>
+</table></div>
+
+<!-- 15 -->
+<h2 id="testing">15. Testing and quality gates</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Layer</th><th>What it proves</th><th>Tooling</th><th>Gate</th></tr></thead>
+  <tbody>
+    <tr><td>Unit</td><td>Queue rules, pace learning, expected-time maths (table-driven, fixed clock). 90% coverage on Domain/Queue and Eta.</td><td>xUnit v3, Shouldly (FluentAssertions 8+ is commercially licensed)</td><td><span class="pill hi">PR</span></td></tr>
+    <tr><td>Architecture</td><td>Layer and module dependency rules</td><td>NetArchTest</td><td><span class="pill hi">PR</span></td></tr>
+    <tr><td>Integration</td><td>EF mappings, RLS isolation, outbox, idempotency. Concurrency: two simultaneous Call next requests produce exactly one call; 500 parallel bookings produce no overbooking.</td><td>Testcontainers (PostgreSQL, Valkey)</td><td><span class="pill hi">PR</span></td></tr>
+    <tr><td>Contract</td><td>No breaking API change without a version bump; the generated client compiles</td><td>OpenAPI diff, ng-openapi-gen</td><td><span class="pill hi">PR</span></td></tr>
+    <tr><td>Security</td><td>Authorization matrix, headers, secret scan, dependency and image scans, static analysis</td><td>Custom tests, gitleaks, CodeQL, Trivy</td><td><span class="pill hi">PR</span></td></tr>
+    <tr><td>End to end</td><td>A doctor and two patients in separate browser contexts run a full session, including a push received by the service worker</td><td>Playwright</td><td><span class="pill hi">main</span></td></tr>
+    <tr><td>Performance</td><td>20k sockets, 200 sessions, a booking surge, p95 targets from §2</td><td>k6 with the WebSocket extension</td><td><span class="pill">release</span></td></tr>
+    <tr><td>Resilience</td><td>Kill the Worker, Valkey or database primary during a load run; SLOs still met</td><td>Scripted fault injection in staging</td><td><span class="pill">quarterly</span></td></tr>
+    <tr><td>DAST</td><td>Common web vulnerabilities on the running system</td><td>OWASP ZAP</td><td><span class="pill">staging deploy</span></td></tr>
+  </tbody>
+</table></div>
+<p><b>Engineering standards:</b> every significant decision gets an ADR; every PR has a reviewer outside the author's feature; no change to the Domain without tests; the definition of done includes telemetry, documentation and a runbook entry for new failure modes.</p>
+
+<!-- 16 -->
+<h2 id="evolution">16. Evolution roadmap</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Stage</th><th>Trigger</th><th>Architecture change</th></tr></thead>
+  <tbody>
+    <tr><td><b>1. Launch</b></td><td>Up to 200 sessions at once, 20k connections</td><td>As designed in this document</td></tr>
+    <tr><td><b>2. Growth</b></td><td>More than 50k connections or 1,000 sessions at once</td><td>Move WebSockets to Azure SignalR Service or dedicated hub nodes; report queries entirely on the read replica; table partitioning fully active</td></tr>
+    <tr><td><b>3. Platform</b></td><td>Many organisations, other systems needing events, or residency requirements</td><td>An outbox relay to a message broker (Service Bus or RabbitMQ); Notifications split into its own service if it needs a separate release cycle; large tenants on dedicated databases; regional deployments</td></tr>
+  </tbody>
+</table></div>
+<h4>Integration roadmap</h4>
+<ul class="tight">
+  <li><b>Hospital information systems:</b> an adapter module (anti-corruption layer) that maps sessions and serials to FHIR R4 <code>Schedule</code>, <code>Slot</code>, <code>Appointment</code> and <code>Encounter</code>. The domain never depends on FHIR types.</li>
+  <li><b>Partner webhooks:</b> signed (HMAC) outbound events with retries and a delivery log, fed from the same outbox.</li>
+  <li><b>New channels:</b> WhatsApp, or FCM/APNs through a native shell. Each is one more <code>INotificationChannel</code> adapter.</li>
+  <li><b>Waiting-room display:</b> a read-only <code>/display/{sessionId}</code> page on the same hub group.</li>
+</ul>
+
+<!-- 17 -->
+<h2 id="risks">17. Risk register</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Risk</th><th>Likelihood</th><th>Impact</th><th>Mitigation</th><th>Owner</th></tr></thead>
+  <tbody>
+    <tr><td>iPhone users don't install the PWA, so push doesn't work for them</td><td>High</td><td>Medium</td><td>Guided install flow, SMS escalation, opt-in rate tracked, Capacitor shell as fallback (ADR-003)</td><td>Product + Lead</td></tr>
+    <tr><td>Expected times feel wrong, and patients stop trusting the app</td><td>Medium</td><td>High</td><td>One-tap Call next, outlier clamp, "patients ahead" shown alongside the time, accuracy measured (QA-8)</td><td>Lead</td></tr>
+    <tr><td>Doctors don't adopt the console</td><td>Medium</td><td>High</td><td>Single big button, assistant can run the queue, pilot with real doctors before rollout</td><td>Product</td></tr>
+    <tr><td>SMS cost abuse (OTP pumping)</td><td>Medium</td><td>Medium</td><td>Rate limits, per-tenant budget and circuit breaker, anomaly alerts</td><td>Lead + DevOps</td></tr>
+    <tr><td>Breach of personal data</td><td>Low</td><td>Very high</td><td>Minimisation, encryption, RLS, audit, penetration testing, incident runbook</td><td>Lead + Security</td></tr>
+    <tr><td>Scope creep towards medical records</td><td>High</td><td>Medium</td><td>Signed scope, roadmap boundary, change control</td><td>Product</td></tr>
+    <tr><td>Delay in SMS sender-ID approval</td><td>Medium</td><td>Medium</td><td>Apply in week 1; unmasked sender as a temporary fallback</td><td>Delivery</td></tr>
+    <tr><td>Knowledge concentrated in one person</td><td>Medium</td><td>Medium</td><td>ADRs, pairing on core modules, a runbook for each component</td><td>Lead</td></tr>
+  </tbody>
+</table></div>
+
+<!-- 18 -->
+<h2 id="delivery">18. Delivery plan</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Milestone</th><th>Weeks</th><th>Scope</th><th>Exit criteria</th></tr></thead>
+  <tbody>
+    <tr><td>M0 Foundations</td><td class="num">1–2</td><td>Solution skeleton, Aspire, CI gates, Terraform for dev and staging, auth, tenancy, ADRs 001–014</td><td>A test request travels through every layer and is deployed to staging by the pipeline</td></tr>
+    <tr><td>M1 Queue core</td><td class="num">3–6</td><td>Session aggregate, booking, Call next, outbox, hub, expected-time calculation</td><td>QA-1, QA-2, QA-3 and QA-4 pass in automated tests</td></tr>
+    <tr><td>M2 Patient experience</td><td class="num">7–10</td><td>Patient PWA, push and acknowledgement, SMS escalation, iOS install flow, notification policy</td><td>End-to-end session with real phones on Android and iOS</td></tr>
+    <tr><td>M3 Operations</td><td class="num">11–13</td><td>Assistant console, admin, schedules, reports, SSO, data subject rights</td><td>A tenant can be onboarded without engineering help</td></tr>
+    <tr><td>M4 Hardening and pilot</td><td class="num">14–16</td><td>Load and resilience tests, penetration test fixes, runbooks, pilot at one chamber</td><td>SLOs met for 2 pilot weeks; no open high or critical security findings</td></tr>
+  </tbody>
+</table></div>
+<p><b>Team (6.5 FTE):</b> lead/principal engineer (architecture, core domain, reviews), 2 senior .NET engineers, 1 senior Angular engineer, 1 QA automation engineer, 0.5 DevOps, 0.5 UX designer, with a product owner from the business.</p>
+
+<!-- 19 -->
+<h2 id="decisions">19. Open decisions</h2>
+<p>The document assumes the recommended option for each. Sign-off is needed before M0 ends.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Decision</th><th>Recommendation</th><th>Impact if changed</th></tr></thead>
+  <tbody>
+    <tr><td>Front-end framework</td><td>Angular PWA (§5)</td><td>React: no backend change, small change to the plan. Blazor WASM: fails QA-10 for patients.</td></tr>
+    <tr><td>Single organisation or multi-tenant platform</td><td>Multi-tenant from day one</td><td>Single organisation saves about 1 week now; adding tenancy later is a costly retrofit</td></tr>
+    <tr><td>How patients join the queue</td><td>Self-booking in the app plus assistant entry</td><td>Assistant-only removes the booking-surge concern but loses "take a serial from home"</td></tr>
+    <tr><td>Check-in at the chamber</td><td><b>Implemented:</b> per-chamber switch, off by default. When on, Call next takes the first patient who has arrived; walk-ins count as arrived.</td><td>Mandatory check-in improves accuracy but needs assistant effort or a QR code at the door (QR self check-in is a later option)</td></tr>
+    <tr><td>SMS escalation</td><td>On, with a per-tenant budget</td><td>Off saves cost; iPhone users without the PWA would miss calls</td></tr>
+    <tr><td>Languages</td><td>English and Bangla from day one</td><td>Adding a language later costs more than building it in</td></tr>
+    <tr><td>Cloud and hosting</td><td>Managed containers + managed PostgreSQL in a region close to users</td><td>A single VM halves the cost but loses the HA targets in §2</td></tr>
+  </tbody>
+</table></div>
+
+<footer>
+  <p>ChamberQ solution architecture v0.2 · for review · 1 December 2026.</p>
+  <p><b>Changes from v0.1:</b></p>
+  <ul>
+    <li><b>New sections:</b> executive summary, measurable quality scenarios and SLOs, capacity model, C4 context and component views, ADR log, front-end decision analysis, multi-tenancy, privacy and compliance, failure modes and DR, evolution roadmap, risk register and delivery plan.</li>
+    <li><b>Defect fixes:</b>
+      <ul>
+        <li>Notifications were unique per serial and type, which blocked a second "called" message after skip and recall. They are now unique per triggering event.</li>
+        <li>Optimistic concurrency on the session row would have failed doctor taps during booking bursts. It is replaced by a short pessimistic lock plus an intent check.</li>
+        <li>Expected times did not move when nothing happened. A 60-second ticker now recalculates them.</li>
+      </ul>
+    </li>
+    <li><b>Other changes:</b>
+      <ul>
+        <li>Call next now also ends the current consultation.</li>
+        <li>Redis is replaced by Valkey for licensing reasons.</li>
+        <li>The Worker scales out instead of running a single leader.</li>
+        <li>Phone numbers and names are now encrypted at application level.</li>
+      </ul>
+    </li>
+  </ul>
+</footer>
+</main>
+</div>

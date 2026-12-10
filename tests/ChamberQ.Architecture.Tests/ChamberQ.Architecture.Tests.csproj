@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ChamberQ.Domain\ChamberQ.Domain.csproj" />
+    <ProjectReference Include="..\..\src\ChamberQ.Application\ChamberQ.Application.csproj" />
+    <ProjectReference Include="..\..\src\ChamberQ.Infrastructure\ChamberQ.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\ChamberQ.Api\ChamberQ.Api.csproj" />
+  </ItemGroup>
+</Project>

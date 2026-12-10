@@ -1,0 +1,39 @@
+{
+  "id": "/",
+  "name": "ChamberQ: live serial for your doctor's chamber",
+  "short_name": "ChamberQ",
+  "description": "Take a serial, see your expected call time live, and get notified when the doctor calls you.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "theme_color": "#0b6b68",
+  "background_color": "#f3f6f6",
+  "categories": ["medical", "health", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-72x72.png", "sizes": "72x72", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-96x96.png", "sizes": "96x96", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-128x128.png", "sizes": "128x128", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-144x144.png", "sizes": "144x144", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-152x152.png", "sizes": "152x152", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-384x384.png", "sizes": "384x384", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "screenshots": [
+    { "src": "screenshots/patient-narrow.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Your serial and live expected call time" },
+    { "src": "screenshots/console-wide.png", "sizes": "2560x1600", "type": "image/png", "form_factor": "wide", "label": "Doctor's console: call the next patient in one tap" },
+    { "src": "screenshots/admin-wide.png", "sizes": "2560x1600", "type": "image/png", "form_factor": "wide", "label": "Organisation dashboard" }
+  ],
+  "shortcuts": [
+    { "name": "My serials", "short_name": "Serials", "url": "/patient?source=shortcut", "icons": [{ "src": "icons/icon-96x96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Chamber console", "short_name": "Console", "url": "/chamber?source=shortcut", "icons": [{ "src": "icons/icon-96x96.png", "sizes": "96x96", "type": "image/png" }] }
+  ]
+}

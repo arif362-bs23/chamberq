@@ -1,0 +1,43 @@
+# Weekly dependency updates, grouped so there are a few PRs a week rather than dozens.
+# CI (ci.yml) must pass before any of them is merged. See docs/operations.md §2.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      dotnet-runtime:
+        patterns: ["Microsoft.*", "Npgsql*", "EFCore.*"]
+        update-types: ["minor", "patch"]
+      libraries:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # Stay on the .NET 10 LTS line (ADR-002); move to the next LTS on purpose, not by a bot.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "EFCore.*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /src/ChamberQ.Web
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      angular:
+        patterns: ["@angular/*", "@angular-devkit/*", "typescript", "zone.js"]
+      libraries:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
