@@ -1,0 +1,20 @@
+# Keep the build context small and free of local secrets and build output.
+.git
+.github
+.vs
+.vscode
+.idea
+**/bin
+**/obj
+**/node_modules
+**/.angular
+src/ChamberQ.Api/wwwroot
+TestResults
+tests
+docs
+*.md
+**/*.pfx
+**/*.p12
+**/*.pem
+**/*.key
+.env*

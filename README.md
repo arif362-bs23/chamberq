@@ -5,6 +5,7 @@ A live patient queue for doctors' chambers. The doctor calls patients in turn. E
 - **Requirements:** [docs/requirements.md](docs/requirements.md) (with current status)
 - **Architecture:** [docs/architecture.html](docs/architecture.html)
 - **Decisions:** [docs/adr/](docs/adr/) (ADR-001 to ADR-014)
+- **Free test deployment (Render + Neon):** [docs/deploy-test.md](docs/deploy-test.md)
 - **Operations (selling and maintaining it):** [docs/operations.md](docs/operations.md): launch blockers, maintenance calendar, releases, billing runbook
 - **Stack:**
   - ASP.NET Core on .NET 10 LTS
@@ -78,7 +79,7 @@ Web Push needs HTTPS on any host other than localhost. The simplest way is a tun
 ### Tests
 
 ```bash
-dotnet test        # 122 tests: queue rules, check-in, billing lifecycle, day filter, photo rules, pace learning, expected times, input rules, architecture rules
+dotnet test        # 130 tests: queue rules, check-in, billing lifecycle, day filter, photo rules, pace learning, expected times, input rules, architecture rules
 ```
 
 ## Project layout
@@ -166,6 +167,9 @@ Milestone M0 plus the core of M1 (architecture §18):
   - Push endpoints restricted to known push services (blocks server-side request forgery)
 
 ## Production configuration
+
+- **Behind a reverse proxy or load balancer**, list it in `ReverseProxy:KnownProxies` (IP addresses) or `ReverseProxy:KnownNetworks` (CIDR ranges). Only then are its `X-Forwarded-For`/`X-Forwarded-Proto` headers trusted. Without this, every visitor appears to come from the proxy's address, so one person can use up the sign-in rate limits for everyone.
+- **Set `AllowedHosts`** to your domain (for example `app.chamberq.com.bd`) instead of `*`, so requests for other host names are refused.
 
 Outside Development the API refuses to start unless `DataProtection:CertificatePath` (and `DataProtection:CertificatePassword` if needed) points to a PKCS#12 certificate. That certificate encrypts the cookie-encryption keys stored in PostgreSQL. In Development they are stored unencrypted, and the API logs a warning saying so.
 
