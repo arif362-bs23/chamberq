@@ -18,6 +18,39 @@ public sealed class ConsultationSessionTests
     }
 
     [Fact]
+    public void Booking_and_cancelling_in_a_loop_cannot_fill_a_session()
+    {
+        // Regression: capacity used to be checked against the next serial number, which cancellations never give back.
+        var session = SessionFixture.Open(maxPatients: 2);
+        var now = SessionFixture.Start;
+        for (var i = 0; i < 5; i++)
+        {
+            var someone = Guid.NewGuid();
+            var serial = session.TakeSerial(someone, EntrySource.App, someone, now).Value;
+            session.CancelSerial(serial.Id, now).IsSuccess.ShouldBeTrue();
+        }
+
+        session.TakeSerial(Guid.NewGuid(), EntrySource.App, Guid.NewGuid(), now).Value.TokenNo.ShouldBe(6); // numbers never reused
+        session.TakeSerial(Guid.NewGuid(), EntrySource.App, Guid.NewGuid(), now).IsSuccess.ShouldBeTrue();
+        session.TakeSerial(Guid.NewGuid(), EntrySource.App, Guid.NewGuid(), now).Error.ShouldBe(QueueErrors.SessionFull);
+    }
+
+    [Fact]
+    public void A_patient_who_keeps_cancelling_cannot_book_again_in_the_app_but_staff_can_add_them()
+    {
+        var session = SessionFixture.Open();
+        var patient = Guid.NewGuid();
+        for (var i = 0; i < ConsultationSession.MaxRebookingsPerPatient; i++)
+        {
+            var serial = session.TakeSerial(patient, EntrySource.App, patient, SessionFixture.Start).Value;
+            session.CancelSerial(serial.Id, SessionFixture.Start);
+        }
+
+        session.TakeSerial(patient, EntrySource.App, patient, SessionFixture.Start).Error.ShouldBe(QueueErrors.TooManyCancellations);
+        session.TakeSerial(patient, EntrySource.Phone, Guid.NewGuid(), SessionFixture.Start).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
     public void A_patient_cannot_hold_two_serials_in_one_session()
     {
         var session = SessionFixture.Open();

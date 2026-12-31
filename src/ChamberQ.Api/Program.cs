@@ -1,3 +1,4 @@
+using System.Net;
 using ChamberQ.Api.Endpoints;
 using ChamberQ.Api.Http;
 using ChamberQ.Application;
@@ -8,6 +9,7 @@ using ChamberQ.Infrastructure.Persistence;
 using ChamberQ.Infrastructure.Realtime;
 using ChamberQ.Infrastructure.Seeding;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -83,6 +85,26 @@ builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database", t
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
+// ---- Behind a reverse proxy / load balancer ----
+// Trust X-Forwarded-For/Proto only from the proxies named in configuration (ReverseProxy:KnownProxies as IPs,
+// ReverseProxy:KnownNetworks as CIDR ranges). Without it every client would share the proxy's IP, so one person
+// could use up the per-IP sign-in limits for everyone, and HTTPS would look like HTTP. Unconfigured, only
+// loopback is trusted, so a client on the internet can never spoof its address with these headers.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1;
+    foreach (var ip in config.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+    {
+        o.KnownProxies.Add(IPAddress.Parse(ip));
+    }
+
+    foreach (var cidr in config.GetSection("ReverseProxy:KnownNetworks").Get<string[]>() ?? [])
+    {
+        o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
+    }
+});
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment() && config.GetValue<bool>("Database:MigrateAndSeedOnStartup"))
@@ -94,6 +116,7 @@ if (app.Environment.IsDevelopment() && config.GetValue<bool>("Database:MigrateAn
     await scope.ServiceProvider.GetRequiredService<MarketplaceSeeder>().SeedAsync(CancellationToken.None);
 }
 
+app.UseForwardedHeaders(); // first, so rate limits, HTTPS checks and audit IPs see the real client
 app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment())
 {

@@ -96,10 +96,14 @@ public static class AccountEndpoints
             await photo.CopyToAsync(buffer, http.RequestAborted);
             var bytes = buffer.ToArray();
             var contentType = ProfilePhotoRules.DetectContentType(bytes);
-            if (contentType is null)
+            // Photos are shown to other users (doctors' to every patient), so camera metadata such as GPS is removed first.
+            var clean = contentType is null ? null : ImageMetadata.Strip(bytes, contentType);
+            if (contentType is null || clean is null)
             {
                 return BadPhoto.ToProblem();
             }
+
+            bytes = clean;
 
             var userId = current.RequiredUserId;
             var existing = await db.UserPhotos.SingleOrDefaultAsync(p => p.UserId == userId, http.RequestAborted);

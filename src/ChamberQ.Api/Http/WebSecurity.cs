@@ -115,7 +115,8 @@ public static class WebSecurity
         context.Response.Cookies.Append(XsrfCookie, tokens.RequestToken!, new CookieOptions
         {
             HttpOnly = false,
-            Secure = context.Request.IsHttps,
+            // Always Secure outside Development, like the auth cookie, even if a proxy misreports the scheme.
+            Secure = context.Request.IsHttps || !context.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment(),
             SameSite = SameSiteMode.Strict,
             Path = "/",
         });

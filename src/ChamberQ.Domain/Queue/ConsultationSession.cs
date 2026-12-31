@@ -77,6 +77,9 @@ public sealed class ConsultationSession : AggregateRoot, ITenantOwned
         };
     }
 
+    /// <summary>How many times one patient may cancel and book again in the same session from the app.</summary>
+    public const int MaxRebookingsPerPatient = 3;
+
     public Result<QueueEntry> TakeSerial(Guid patientId, EntrySource source, Guid bookedByUserId, DateTimeOffset now)
     {
         if (Status is not (SessionStatus.Open or SessionStatus.InProgress or SessionStatus.Paused))
@@ -89,7 +92,16 @@ public sealed class ConsultationSession : AggregateRoot, ITenantOwned
             return QueueErrors.AlreadyHasSerial;
         }
 
-        if (NextTokenNo > MaxPatients)
+        // A patient who keeps booking and cancelling must not be able to churn a session; staff can still add them.
+        if (source == EntrySource.App
+            && _entries.Count(e => e.PatientId == patientId && e.Status == EntryStatus.Cancelled) >= MaxRebookingsPerPatient)
+        {
+            return QueueErrors.TooManyCancellations;
+        }
+
+        // Capacity counts serials actually held. Cancelled ones free their place, so booking and cancelling in a loop
+        // can't make a session look full. Serial numbers still only go up (a cancelled number is never reused).
+        if (_entries.Count(e => e.HoldsSerial) >= MaxPatients)
         {
             return QueueErrors.SessionFull;
         }

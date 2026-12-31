@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using ChamberQ.Api.Http;
 using ChamberQ.Application.Abstractions;
 using ChamberQ.Domain.Common;
@@ -24,6 +25,9 @@ public static class AuthEndpoints
 {
     private static readonly Error BadPhone = Error.Validation("auth.phone_invalid", "Enter a valid mobile number, for example 01712 345678.");
     private static readonly Error BadCode = Error.Validation("auth.code_invalid", "The code is wrong or has expired. Request a new one.");
+    private static readonly AppUser TimingDummy = new();
+    private static readonly Lazy<string> TimingDummyHash = new(() =>
+        new PasswordHasher<AppUser>().HashPassword(TimingDummy, Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))));
     private static readonly Error BadLogin = Error.Validation("auth.login_failed", "The email or password is incorrect.");
     private static readonly Error LockedOut = Error.Forbidden("auth.locked_out", "Too many failed attempts. Try again in 15 minutes.");
 
@@ -89,10 +93,17 @@ public static class AuthEndpoints
         auth.MapPost("/staff/login", async (StaffLoginRequest request, UserManager<AppUser> users,
             SignInManager<AppUser> signIn, AppDbContext db, HttpContext http) =>
         {
+            if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password) || request.Password.Length > 128)
+            {
+                return BadLogin.ToProblem();
+            }
+
             var user = await users.FindByEmailAsync(request.Email.Trim());
             if (user is null || !(await users.IsInRoleAsync(user, Roles.Doctor) || await users.IsInRoleAsync(user, Roles.Assistant)
                 || await users.IsInRoleAsync(user, Roles.OrgAdmin) || await users.IsInRoleAsync(user, Roles.PlatformAdmin)))
             {
+                // Spend the same time as a real password check, so the response time doesn't reveal which emails are accounts.
+                users.PasswordHasher.VerifyHashedPassword(TimingDummy, TimingDummyHash.Value, request.Password);
                 return BadLogin.ToProblem();
             }
 

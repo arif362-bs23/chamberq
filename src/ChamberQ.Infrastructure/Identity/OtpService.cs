@@ -53,24 +53,30 @@ public sealed class OtpService(AppDbContext db, ISmsSender sms, IOptions<Securit
     {
         var now = clock.GetUtcNow();
         var phoneHash = Hash(phoneE164);
-        var challenge = await db.OtpChallenges
+        var challenge = await db.OtpChallenges.AsNoTracking()
             .Where(c => c.PhoneHash == phoneHash && c.ConsumedAt == null && c.ExpiresAt > now)
             .OrderByDescending(c => c.CreatedAt)
+            .Select(c => new { c.Id, c.CodeHash })
             .FirstOrDefaultAsync(ct);
-        if (challenge is null || challenge.Attempts >= MaxAttempts)
+        if (challenge is null)
         {
             return false;
         }
 
-        challenge.Attempts++;
-        var matches = CryptographicOperations.FixedTimeEquals(challenge.CodeHash, Hash($"{phoneE164}:{code}"));
-        if (matches)
+        // Each guess claims one attempt in a single UPDATE, so parallel requests can't all slip under the limit.
+        var claimed = await db.OtpChallenges
+            .Where(c => c.Id == challenge.Id && c.ConsumedAt == null && c.Attempts < MaxAttempts)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Attempts, c => c.Attempts + 1), ct);
+        if (claimed == 0 || !CryptographicOperations.FixedTimeEquals(challenge.CodeHash, Hash($"{phoneE164}:{code}")))
         {
-            challenge.ConsumedAt = now;
+            return false;
         }
 
-        await db.SaveChangesAsync(ct);
-        return matches;
+        // Only one request can consume the code, even if the right code arrives twice at once.
+        var consumed = await db.OtpChallenges
+            .Where(c => c.Id == challenge.Id && c.ConsumedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAt, now), ct);
+        return consumed == 1;
     }
 
     private byte[] Hash(string value) =>
