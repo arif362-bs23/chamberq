@@ -27,6 +27,8 @@ jobs:
         run: dotnet restore
       - name: Build (warnings are errors)
         run: dotnet build --no-restore --configuration Release
+      - name: Code style (.editorconfig)
+        run: dotnet format --verify-no-changes --no-restore
       - name: Test (domain, application, security rules, architecture)
         run: dotnet test --no-build --configuration Release
       - name: Fail on vulnerable NuGet packages

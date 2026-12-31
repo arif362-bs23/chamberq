@@ -1,7 +1,7 @@
-using ChamberQ.Application.Doctors;
 using ChamberQ.Api.Http;
 using ChamberQ.Application.Abstractions;
 using ChamberQ.Application.Admin;
+using ChamberQ.Application.Doctors;
 
 namespace ChamberQ.Api.Endpoints;
 

@@ -1,7 +1,7 @@
 using System.Globalization;
 using ChamberQ.Application.Abstractions;
-using ChamberQ.Application.Billing;
 using ChamberQ.Application.Admin;
+using ChamberQ.Application.Billing;
 using ChamberQ.Domain.Common;
 using ChamberQ.Domain.Queue;
 using ChamberQ.Domain.Scheduling;
@@ -74,7 +74,14 @@ public sealed class DoctorDirectory(IAppDbContext db, IUserDirectory users, Enti
             .OrderBy(s => s.ScheduledStart)
             .Select(s => new
             {
-                s.Id, s.DoctorId, s.ChamberId, s.TenantId, s.ScheduledStart, s.ScheduledEnd, s.Status, s.MaxPatients,
+                s.Id,
+                s.DoctorId,
+                s.ChamberId,
+                s.TenantId,
+                s.ScheduledStart,
+                s.ScheduledEnd,
+                s.Status,
+                s.MaxPatients,
                 Booked = s.Entries.Count(e => e.Status != EntryStatus.Cancelled),
                 NowServing = s.Entries.Where(e => e.Status == EntryStatus.Called).Select(e => (int?)e.TokenNo).FirstOrDefault(),
             })

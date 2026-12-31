@@ -374,8 +374,17 @@ public sealed class GetPatientHistoryHandler(IAppDbContext db, ICurrentUser user
             .Take(500)
             .Select(x => new
             {
-                x.s.Id, x.s.ScheduledStart, x.s.StartedAt, x.s.DoctorId, x.s.ChamberId,
-                x.e.TokenNo, x.e.Status, x.e.Source, x.e.BookedAt, x.e.CalledAt, x.e.CompletedAt,
+                x.s.Id,
+                x.s.ScheduledStart,
+                x.s.StartedAt,
+                x.s.DoctorId,
+                x.s.ChamberId,
+                x.e.TokenNo,
+                x.e.Status,
+                x.e.Source,
+                x.e.BookedAt,
+                x.e.CalledAt,
+                x.e.CompletedAt,
             })
             .ToListAsync(ct);
         if (visits.Count == 0)

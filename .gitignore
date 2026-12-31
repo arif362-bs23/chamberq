@@ -481,3 +481,24 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 src/ChamberQ.Api/wwwroot/
+
+# ---------- ChamberQ ----------
+# Secrets never belong in the repository: local development uses .NET user-secrets (scripts/dev-setup.sh),
+# production uses the host's secret store. These catch the usual ways a secret ends up on disk anyway.
+.env.*
+!.env.example
+*.p12
+*.pem
+*.key
+*.crt
+**/appsettings.*.local.json
+**/appsettings.Local.json
+**/secrets.json
+# Database dumps and backups can hold patient data.
+*.dump
+*.backup
+*.sql.gz
+# Local tooling output
+.angular/
+__screenshots__/
+playwright-report/
