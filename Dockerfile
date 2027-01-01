@@ -14,7 +14,7 @@ RUN npx ng build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
 WORKDIR /src
 # Restore first, from project files only, so this layer is cached until a dependency changes.
-COPY global.json Directory.Build.props Directory.Packages.props ./
+COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY src/ChamberQ.Domain/ChamberQ.Domain.csproj src/ChamberQ.Domain/
 COPY src/ChamberQ.Application/ChamberQ.Application.csproj src/ChamberQ.Application/
 COPY src/ChamberQ.Infrastructure/ChamberQ.Infrastructure.csproj src/ChamberQ.Infrastructure/
