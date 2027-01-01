@@ -68,8 +68,7 @@ builder.Services.AddAntiforgery(o =>
 var dataProtection = builder.Services.AddDataProtection().PersistKeysToDbContext<AppDbContext>().SetApplicationName("ChamberQ");
 if (config["DataProtection:CertificatePath"] is { Length: > 0 } certificatePath)
 {
-    dataProtection.ProtectKeysWithCertificate(System.Security.Cryptography.X509Certificates.X509CertificateLoader
-        .LoadPkcs12FromFile(certificatePath, config["DataProtection:CertificatePassword"]));
+    dataProtection.ProtectKeysWithCertificate(LoadDataProtectionCertificate(certificatePath, config["DataProtection:CertificatePassword"]));
 }
 else if (!builder.Environment.IsDevelopment())
 {
@@ -155,6 +154,26 @@ app.Map("/api/{**rest}", () => TypedResults.Problem(statusCode: StatusCodes.Stat
 app.MapFallbackToFile("index.html");
 
 await app.RunAsync();
+
+// PKCS#12 (.pfx/.p12) or PEM (certificate + private key in one text file, which hosts with text-only secret
+// files can store). A PEM key may be encrypted; the password then decrypts it.
+static System.Security.Cryptography.X509Certificates.X509Certificate2 LoadDataProtectionCertificate(string path, string? password)
+{
+    if (!path.EndsWith(".pem", StringComparison.OrdinalIgnoreCase))
+    {
+        return System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(path, password);
+    }
+
+    var pem = string.IsNullOrEmpty(password)
+        ? System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPemFile(path)
+        : System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromEncryptedPemFile(path, password);
+    if (!pem.HasPrivateKey)
+    {
+        throw new InvalidOperationException("DataProtection certificate PEM must contain the private key.");
+    }
+
+    return pem;
+}
 
 /// <summary>Exposed for integration tests (WebApplicationFactory).</summary>
 public partial class Program;

@@ -65,61 +65,64 @@ ConnectionStrings__Default='Host=...;SSL Mode=Require' ASPNETCORE_ENVIRONMENT=De
 The demo accounts (`doctor@chamberq.test`, `admin@chamberq.test`, `platform@chamberq.test`) use the staff password
 `scripts/dev-setup.sh` printed. Skip this if you'd rather test sign-up from scratch at `/signup`.
 
-## 4. Create the secrets
+## 4. Create the secrets (on your computer)
 
-Run these on your computer and keep the output somewhere safe (a password manager):
+Run this in a terminal on **your own computer**, from the repository folder. Neon and Render have no part in this
+step. Put your Neon connection string from step 2 and a contact email in the command:
 
 ```bash
-# Key for hashing sign-in codes (Security__HashingKey)
-openssl rand -base64 32
-
-# Push notification keys (Vapid__PublicKey and Vapid__PrivateKey)
-node scripts/generate-vapid.mjs
-
-# Certificate that encrypts the cookie keys stored in the database (DataProtection)
-openssl req -x509 -newkey rsa:2048 -sha256 -days 730 -nodes -subj "/CN=ChamberQ test data protection" \
-  -keyout dp.key -out dp.crt
-openssl pkcs12 -export -inkey dp.key -in dp.crt -out dataprotection.pfx -passout pass:CHOOSE_A_PASSWORD
-rm dp.key dp.crt
+cd ~/Projects/R\&D/chamberq
+scripts/render-secrets.sh 'Host=...;Database=neondb;Username=...;Password=...;SSL Mode=Require' you@example.com
 ```
 
-`dataprotection.pfx` is uploaded to Render in the next step. Don't commit it (`.gitignore` blocks `*.pfx`).
-If you lose it, everyone is simply signed out; nothing else breaks.
+It writes two files to `~/chamberq-render-secrets/`, outside the repository and readable by you only:
+
+| File | What it is | Where it goes |
+| --- | --- | --- |
+| `render.env` | All 13 settings: database, sign-in code key, push keys, certificate password, test-mode switches | Render → Environment → **Add from .env** |
+| `dataprotection.pem` | Certificate and encrypted key that protect the cookie keys stored in the database | Render → **Secret Files** |
+
+It's a text (PEM) file because Render's secret files are entered as text. Never commit either file. If you lose
+them, run the script again (delete the folder first) and replace both on Render; everyone is simply signed out.
+
+If you ran the app locally against Neon for demo data (step 3), clear the cookie key it saved **unencrypted**:
+in Neon, open **SQL Editor** and run `DELETE FROM data_protection_keys;`. Render then creates a new encrypted one.
 
 ## 5. Create the web service (Render)
 
-1. In Render: **New → Web Service** → connect your GitHub account → pick the ChamberQ repository.
-2. Settings:
-   - **Language/Runtime:** Docker (Render finds the `Dockerfile` in the repository root).
-   - **Region:** Singapore. **Instance type:** Free. **Branch:** `main`.
-   - **Health check path:** `/health/ready`
-3. **Environment variables** (Advanced → Add environment variable). The `__` (two underscores) maps to the `:` in
-   the app's settings:
+Everything here happens in the Render website.
 
-   | Key | Value |
+1. Sign in at **dashboard.render.com** → **+ New** → **Web Service** → **Git Provider: GitHub** → allow access to the
+   ChamberQ repository → select it → **Connect**.
+2. Fill in the form:
+
+   | Field | Value |
    | --- | --- |
-   | `ASPNETCORE_ENVIRONMENT` | `Staging` (production-like security, but allows the test settings below) |
-   | `ConnectionStrings__Default` | the Neon connection string from step 2 |
-   | `Security__HashingKey` | the `openssl rand -base64 32` output |
-   | `Vapid__PublicKey` | from `generate-vapid.mjs` |
-   | `Vapid__PrivateKey` | from `generate-vapid.mjs` |
-   | `Vapid__Subject` | `mailto:you@example.com` (a contact address for the push services) |
-   | `DataProtection__CertificatePath` | `/etc/secrets/dataprotection.pfx` |
-   | `DataProtection__CertificatePassword` | the password you chose in step 4 |
-   | `Worker__InProcess` | `true` (runs the background jobs inside the web service; the free plan has no separate worker) |
-   | `Sms__LogMessagesForTesting` | `true` (sign-in codes go to the Render log; see the warning at the top) |
-   | `ReverseProxy__KnownNetworks__0` | `0.0.0.0/0` |
-   | `ReverseProxy__KnownNetworks__1` | `::/0` |
-   | `AllowedHosts` | `*` for the first deploy; then your address, e.g. `chamberq-test.onrender.com` |
+   | Name | `chamberq-test` (becomes `chamberq-test.onrender.com` if free) |
+   | Language | **Docker** (Render finds the `Dockerfile` in the repository root) |
+   | Branch | `main` |
+   | Region | **Singapore** |
+   | Root Directory, Dockerfile Path | leave empty |
+   | Instance Type | **Free** |
 
-   The two `ReverseProxy` lines tell the app to trust Render's proxy for the visitor's address and for HTTPS.
-   That's safe here because a Render container can only be reached through Render's proxy. Without them, the app
-   thinks every request is plain HTTP and redirects in a loop.
-4. **Secret Files** (same page) → Add secret file → name `dataprotection.pfx` → upload the file from step 4.
-   Render mounts it at `/etc/secrets/dataprotection.pfx`.
-5. **Create Web Service.** The first build takes about 5–10 minutes. When the log shows `Now listening on: http://[::]:8080`
-   and the health check passes, open the `https://….onrender.com` address.
-6. Set `AllowedHosts` to that host name (step 3's table) and let it redeploy.
+3. **Environment Variables** → **Add from .env** → open `~/chamberq-render-secrets/render.env`
+   (`cat ~/chamberq-render-secrets/render.env`), paste the whole file → **Add variables**. You should see 13 rows.
+   What the less obvious ones do:
+   - `ASPNETCORE_ENVIRONMENT=Staging`: production-like security, but allows the test settings below.
+   - `Worker__InProcess=true`: runs the background jobs inside the web service (the free plan has no worker).
+   - `Sms__LogMessagesForTesting=true`: sign-in codes go to the Render log (see the warning at the top).
+   - `ReverseProxy__KnownNetworks__0/1`: trust Render's proxy for the visitor's address and for HTTPS. Safe here
+     because a Render container can only be reached through that proxy; without them the page redirects in a loop.
+   - `AllowedHosts=*`: only for the first deploy; narrowed in step 7.
+4. **Advanced** → **Secret Files** → **+ Add Secret File** → Filename `dataprotection.pem` → Contents: paste the whole
+   of `~/chamberq-render-secrets/dataprotection.pem` (`cat` it; include the `-----BEGIN` and `-----END` lines) →
+   **Save**. Render mounts it at `/etc/secrets/dataprotection.pem`.
+5. Still under **Advanced**: **Health Check Path** `/health/ready`. Leave Auto-Deploy on.
+6. **Deploy Web Service.** The first build takes about 5–10 minutes. When the log shows
+   `Now listening on: http://[::]:8080` and the status says **Live**, open the `https://….onrender.com` address at
+   the top of the page.
+7. **Environment** → edit `AllowedHosts` → your host name without `https://`, e.g. `chamberq-test.onrender.com` →
+   **Save, rebuild, and deploy**.
 
 Every push to `main` now redeploys automatically.
 
@@ -140,7 +143,7 @@ instance doesn't sleep.
 
 | Symptom | Likely cause |
 | --- | --- |
-| Deploy fails with `Set DataProtection:CertificatePath` | The secret file isn't uploaded, or its name doesn't match `DataProtection__CertificatePath` |
+| Deploy fails with `Set DataProtection:CertificatePath`, or a certificate/PEM error | The secret file is missing, its name isn't `dataprotection.pem`, or part of it was cut off when pasting (it must include the `BEGIN`/`END` lines of both blocks) |
 | `Security:HashingKey must be a base64 secret` | The hashing key is missing or was cut off when pasting |
 | Health check fails, log shows a database error | Connection string: check the password, `SSL Mode=Require`, and that pooling is off |
 | The page keeps redirecting | The two `ReverseProxy__KnownNetworks` variables are missing |
